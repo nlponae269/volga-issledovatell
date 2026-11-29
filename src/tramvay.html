@@ -477,10 +477,15 @@ let last = performance.now(), dist = 0, warned = false, clkT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (started) step(dt);
-  renderer.render(scene, camera); requestAnimationFrame(frame);
+  renderer.render(scene, camera); if (DRONE) DRONE.after(); requestAnimationFrame(frame);
 }
+const DRONE = window.makeDrone ? window.makeDrone({ canvas: renderer.domElement, range: 140,
+  player: () => { const w = camWorld(); return { x: w.x, y: w.y + 1.6, z: w.z }; }, ground: () => 0,
+  look: () => ({ yaw: P.yaw, pitch: P.pitch }), setCam: (x, y, z, yaw, pitch, roll) => { camera.position.set(x, y, z); camera.rotation.order = 'YXZ'; camera.rotation.set(pitch, yaw, roll); },
+  ac: () => AC, out: () => master }) : null;
 function step(dt) {
-  tramUpdate(dt); rvManage(dt); engineAudio(); stream(P.on ? tram.s : P.rv ? P.rv.s : -P.z);
+  const DR = DRONE && DRONE.on; if (DR) { stick.x = stick.y = 0; for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) keys[k] = false; }
+  tramUpdate(dt); rvManage(dt); engineAudio(); stream(DR ? -DRONE.z : P.on ? tram.s : P.rv ? P.rv.s : -P.z);
   for (const sg of segs.values()) for (const c of sg.cars) { c.o.position.z += c.v * dt; if (c.o.position.z < c.z0 - SEG) c.o.position.z += SEG; if (c.o.position.z > c.z0) c.o.position.z -= SEG; }
   let fx = 0, fz = 0; if (keys.KeyW || keys.ArrowUp) fz -= 1; if (keys.KeyS || keys.ArrowDown) fz += 1; if (keys.KeyA || keys.ArrowLeft) fx -= 1; if (keys.KeyD || keys.ArrowRight) fx += 1; fx += stick.x; fz += stick.y;
   const fl = Math.hypot(fx, fz); if (fl > 1) { fx /= fl; fz /= fl; }
@@ -503,6 +508,7 @@ function step(dt) {
   else cy = (V ? V.spec.fy : P.y) + (V && V.type === 'marsh' ? 1.5 : 1.62) + Math.sin(P.bob) * 0.03;
   cy += bump * 0.012 * Math.sin(performance.now() / 30);
   camera.position.set(cx + sway, cy, cz); camera.rotation.order = 'YXZ'; camera.rotation.set(P.pitch, P.yaw, sway * 0.6);
+  if (DR) DRONE.update();
   drawLED(dt); clkT += dt; mapT += dt; if (mapOpen && mapT > 0.5) { mapT = 0; drawMap(); }
   if (clkT > 1) { clkT = 0; const st = curStation(); $('clk').textContent = 'ноябрь · 17:12' + (P.rv ? (P.rv.state !== 'run' ? ' · ' + NAMES[rIdx(P.rv.at)] : '') : st >= 0 && tram.state !== 'run' ? ' · ' + NAMES[nIdx(st)] : ''); }
 }

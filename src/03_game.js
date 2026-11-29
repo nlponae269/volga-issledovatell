@@ -865,6 +865,10 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 let tPrev = performance.now(), tClock = 0, hudT = 0, fireT = 0;
+const DRONE = window.makeDrone ? window.makeDrone({ canvas: renderer.domElement, range: 160,
+  player: () => { const q = DRONE.fp || P; return { x: q.x, y: q.y + EYE, z: q.z }; }, ground: (x, z) => Math.max(heightAt(x, z), 0),
+  look: () => ({ yaw: P.yaw, pitch: P.pitch }), setCam: (x, y, z, yaw, pitch, roll) => { camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, roll); },
+  ac: () => AC, out: () => master, onToggle: (on) => { DRONE.fp = on ? { x: P.x, y: P.y, z: P.z } : null; } }) : null;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - tPrev) / 1000); tPrev = now; tClock += dt;
@@ -876,6 +880,7 @@ function frame(now) {
   const tired = P.tired || P.stam < 0.25 ? Math.sin(tClock * 2.2) * 0.012 : 0;
   camera.position.set(P.x, P.y + EYE + bob + swimBob + tired, P.z);
   camera.rotation.set(P.pitch, P.yaw, 0);
+  if (DRONE && DRONE.on) { if (DRONE.fp) { P.x = DRONE.fp.x; P.y = DRONE.fp.y; P.z = DRONE.fp.z; P.vy = 0; } DRONE.update(); }
   // небо/вода следуют за камерой
   sky.position.copy(camera.position); sky.scale.setScalar(900);
   water.position.set(camera.position.x, 0, camera.position.z); waterU.uTime.value = tClock;
@@ -923,7 +928,7 @@ function frame(now) {
     updateAudio(dt, tClock);
     dayT = (dayT + dt / 1800) % 1; if (Math.floor(tClock * 3) !== Math.floor((tClock - dt) * 3)) applyTime();
   }
-  post.render(tClock);
+  post.render(tClock); if (DRONE) DRONE.after();
 }
 
 // ---------------- Старт ----------------

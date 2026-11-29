@@ -392,11 +392,17 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
   if (started) update(dt);
   updTL(); drawRain(dt); updLights(); amb(dt);
-  renderer.render(scene, camera); requestAnimationFrame(frame);
+  if (DRONE && DRONE.on) { cab.visible = false; DRONE.update(); }
+  renderer.render(scene, camera); if (DRONE) DRONE.after(); requestAnimationFrame(frame);
 }
 function hit(msg, k) { if (crashT <= 0) { toast(msg); beep(60 + Math.random() * 20, 0.5, 0.06 + k * 0.08, 'square'); } crashT = 0.5 + k * 0.4; }
+const DRONE = window.makeDrone ? window.makeDrone({ canvas: renderer.domElement, range: 150,
+  player: () => (mode === 'drive' ? { x: car.x, y: 1.2, z: car.z } : { x: camera.position.x, y: camera.position.y, z: camera.position.z }), ground: () => 0,
+  look: () => ({ yaw: mode === 'drive' ? car.h + look.yaw : look.yaw, pitch: look.pitch }), setCam: (x, y, z, yaw, pitch, roll) => { camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, roll, 'YXZ'); },
+  ac: () => AC, onToggle: (on) => { const r = document.getElementById('rain'); if (r) r.style.display = on ? 'none' : ''; } }) : null;
 function update(dt) {
-  const gas = K('KeyW', 'ArrowUp') || tk.G, brk = K('KeyS', 'ArrowDown') || tk.B, left = K('KeyA', 'ArrowLeft') || tk.L, right = K('KeyD', 'ArrowRight') || tk.R;
+  const DR = DRONE && DRONE.on;
+  const gas = !DR && (K('KeyW', 'ArrowUp') || tk.G), brk = !DR && (K('KeyS', 'ArrowDown') || tk.B), left = !DR && (K('KeyA', 'ArrowLeft') || tk.L), right = !DR && (K('KeyD', 'ArrowRight') || tk.R);
   if (!myCar.userData.L && Q3.normalcar1) { scene.remove(myCar); myCar = make3D('normalcar1'); scene.add(myCar); } myCar.visible = mode !== 'drive'; placeCarWorld(myCar, car.x, car.z, car.h);
   if (mode === 'drive') {
     // --- двигатель и тормоза ---
