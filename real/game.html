@@ -1,0 +1,251 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Настоящий Волгоград</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#c4c8ce;font-family:system-ui,sans-serif;color:#eee;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+#hud{position:fixed;top:12px;right:16px;text-align:right;font-weight:600;text-shadow:0 2px 6px #000;font-size:14px;line-height:1.5}
+#where{position:fixed;left:16px;bottom:18px;max-width:70vw;text-shadow:0 2px 8px #000}
+#where b{display:block;font-size:22px;font-weight:700;letter-spacing:.01em}#where span{font-size:13px;opacity:.75}
+#mm{position:fixed;right:14px;top:62px;width:170px;height:170px;border-radius:50%;border:2px solid #fff6;background:#0005;box-shadow:0 4px 20px #0006}
+#toast{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);font-size:19px;text-align:center;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .4s;pointer-events:none;max-width:86vw}
+#credit{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);font-size:10px;opacity:.55;text-shadow:0 1px 2px #000;pointer-events:none}
+#start{position:fixed;inset:0;background:#0d1016e6;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;z-index:9}
+#start h1{font-size:40px;font-weight:300;letter-spacing:6px;margin:0 0 10px}#start p{max-width:600px;opacity:.85;line-height:1.55}
+.b{background:#e0a83a;color:#111;border:0;padding:12px 28px;font-size:17px;border-radius:4px;margin:6px;cursor:pointer}.b2{background:#444;color:#eee}
+#travel{position:fixed;inset:0;background:#0d1016ee;z-index:8;display:none;overflow:auto;padding:24px 20px}
+#travel h2{margin:0 0 12px;font-weight:400;letter-spacing:3px}
+#travel .pl{display:block;width:100%;text-align:left;background:#ffffff12;border:1px solid #ffffff22;color:#eee;padding:11px 14px;margin:6px 0;border-radius:6px;font-size:15px}
+#travel input{width:100%;box-sizing:border-box;padding:10px 12px;font-size:16px;border-radius:6px;border:0;margin-bottom:8px}
+#touch{display:none}.tb{position:fixed;width:64px;height:64px;border-radius:50%;background:#0006;border:2px solid #fff5;color:#fff;font-size:22px;display:grid;place-items:center;z-index:5}
+#stick{position:fixed;left:28px;bottom:70px;width:130px;height:130px;border-radius:50%;border:2px solid #fff3;background:#0003;z-index:5}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#fff4}
+</style></head><body>
+<div id="hud"><span id="clk">ноябрь · 14:50</span><br><span id="mode" style="font-weight:400;font-size:12px;opacity:.7">пешком</span></div>
+<canvas id="mm" width="340" height="340"></canvas>
+<div id="where"><b id="addr">ул. Героев Тулы, 13</b><span id="sub2">Тракторозаводский район</span></div>
+<div id="toast"></div><div id="credit">карта: © участники OpenStreetMap (ODbL)</div>
+<div id="touch"><div id="stick"><div id="knob"></div></div>
+  <button class="tb" id="tRun" style="right:24px;bottom:110px">🏃</button><button class="tb" id="tBike" style="right:24px;bottom:30px">🚲</button><button class="tb" id="tMap" style="right:104px;bottom:30px">🗺</button></div>
+<div id="travel"><h2>КУДА ПОЙТИ</h2><input id="q" placeholder="адрес или название: «Героев Тулы», «школа», «Магнит»…"><div id="pls"></div><button class="b b2" id="tClose">Закрыть</button></div>
+<div id="start"><h1>НАСТОЯЩИЙ ВОЛГОГРАД</h1>
+<p>Тракторозаводский район по настоящей карте: каждый дом стоит на своём месте, у каждого — его адрес. Посёлок ГЭС, Героев Тулы, школы, садики, гаражи, дачи — и дорога до Спартановки. Ноябрь, 14:50.</p>
+<p style="font-size:13px;opacity:.6">WASD — идти · Shift — бег · B — велосипед · M/🗺 — куда пойти · G — дрон · Esc — в меню<br>на телефоне: джойстик слева, обзор — пальцем справа</p>
+<div><button class="b" id="play">Загрузка карты…</button><button class="b b2" id="back">← Меню</button></div></div>
+<!--THREE-->
+<script>
+(async () => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const TOUCH = !/Electron/i.test(navigator.userAgent) && (matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent));
+const renderer = new THREE.WebGLRenderer({ antialias: !TOUCH, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 1.5, Math.sqrt(2.4e6 / Math.max(1, innerWidth * innerHeight))));
+renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = !TOUCH; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); const FOG = 0xc4c8ce; scene.fog = new THREE.FogExp2(FOG, 0.0045);
+{ const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#9fa6b0'); gr.addColorStop(0.42, '#bfc4cb'); gr.addColorStop(0.5, '#c8ccd2'); gr.addColorStop(1, '#8a8a84'); g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; scene.background = t; scene.environment = t; }
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 1600); camera.rotation.order = 'YXZ';
+scene.add(new THREE.HemisphereLight(0xdfe4ea, 0x6a6258, 1.6));
+const sun = new THREE.DirectionalLight(0xfff2e0, 1.1); sun.position.set(-40, 80, -30); sun.castShadow = !TOUCH; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 300 }); sun.shadow.bias = -0.0008; scene.add(sun, sun.target);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+// ---------- данные карты ----------
+const DATA = await (await fetch('real/data.json')).json();
+const TILE = DATA.tile, [LAT0, LON0] = DATA.origin, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KZ = 110540;
+const toXZ = (lat, lon) => ({ x: (lon - LON0) * KX, z: -(lat - LAT0) * KZ });
+// ---------- материалы (размер повтора текстуры в метрах) ----------
+const TL = new THREE.TextureLoader(); let pend = 0, done = 0;
+function tex(p) { pend++; const t = TL.load(p, () => { done++; }, undefined, () => { done++; }); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
+function M(p, w, h, o = {}) { const m = new THREE.MeshStandardMaterial(Object.assign({ map: tex(p), roughness: 0.9 }, o)); m.userData.tw = w; m.userData.th = h; return m; }
+const AI = 'res/tex/ai/';
+const MAT = {
+  panel: M(AI + 'panel_atlas.jpg', 36, 11.2), dom13: M(AI + 'dom13_facade_atlas.jpg', 24.8, 11.2), five: M(AI + 'facade_5et.jpg', 6, 5.6), brick: M(AI + 'facade_brick2.jpg', 6, 5.6),
+  school: M(AI + 'facade_school.jpg', 6, 5.6), sad: M(AI + 'facade_sad.jpg', 6, 5.6), garage: M(AI + 'dv_garage_door.jpg', 3.4, 2.8), ind: M('res/tex/chipped_concrete_diff.jpg', 4, 4, { color: 0xb8b6b0 }),
+  house: M(AI + 'dv_whitewash.jpg', 3, 3, { color: 0xd8d0c0 }), wood: M(AI + 'dv_woodfence.jpg', 2.5, 2, { color: 0xc0a080 }), plinth: M(AI + 'dv_plinth.jpg', 3, 1.6), roof: M(AI + 'dv_roof.jpg', 3, 3),
+  roofRed: new THREE.MeshStandardMaterial({ color: 0x7a3a2a, roughness: 0.8 }), roofGreen: new THREE.MeshStandardMaterial({ color: 0x4a6a52, roughness: 0.7, metalness: 0.2 }),
+  asph: M(AI + 'dv_asph.jpg', 6, 6, { roughness: 0.55 }), walk: M(AI + 'dv_paving.jpg', 3, 3), dirt: M('res/tex/brown_mud_dry_diff.jpg', 5, 5, { color: 0xb0a090 }),
+  ground: M(AI + 'ground_mud.jpg', 7, 7, { color: 0xb8b0a0 }), grass: M(AI + 'dv_grass.jpg', 5, 5, { color: 0xb8b088 }), field: M('res/tex/withered_grass_diff.jpg', 5, 5, { color: 0xa8a080 }),
+  conc: M(AI + 'dv_conc.jpg', 4, 4), pitch: new THREE.MeshStandardMaterial({ color: 0x4a6a3e, roughness: 0.95 }), play: M(AI + 'dv_playground.jpg', 6, 6),
+  water: new THREE.MeshStandardMaterial({ color: 0x5a6a74, roughness: 0.06, metalness: 0.6 }), rail: new THREE.MeshStandardMaterial({ color: 0x7a7a80, roughness: 0.35, metalness: 0.85 }),
+  ballast: M(AI + 'dv_ballast.jpg', 3, 3), trunk: new THREE.MeshStandardMaterial({ color: 0x4a4038, roughness: 1 }), crown: new THREE.MeshStandardMaterial({ color: 0x8a8a4a, roughness: 1 }),
+  crownY: new THREE.MeshStandardMaterial({ color: 0xb8962e, roughness: 1 }), plate: null,
+};
+MAT.fence = MAT.wood.clone(); MAT.fence.side = THREE.DoubleSide; MAT.fence.userData = MAT.wood.userData;
+// ---------- геометрия ----------
+class Buf { constructor() { this.p = []; this.n = []; this.u = []; } quad(a, b, c, d, n, uv) { const P = [a, b, c, a, c, d], U = [uv[0], uv[1], uv[2], uv[0], uv[2], uv[3]]; for (let i = 0; i < 6; i++) { this.p.push(...P[i]); this.n.push(...n); this.u.push(...U[i]); } }
+  tri(a, b, c, n, ua, ub, uc) { this.p.push(...a, ...b, ...c); this.n.push(...n, ...n, ...n); this.u.push(...ua, ...ub, ...uc); }
+  mesh(mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m; } }
+const area2 = (p) => { let s = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; s += p[i] * p[j + 1] - p[j] * p[i + 1]; } return s / 2; };
+function inPoly(x, z, p) { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
+function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function flatPoly(bufs, mat, p, y) { const pts = []; for (let i = 0; i < p.length; i += 2) pts.push(new THREE.Vector2(p[i], p[i + 1])); let tris; try { tris = THREE.ShapeUtils.triangulateShape(pts, []); } catch (e) { return; }
+  const b = bufs(mat), tw = mat.userData.tw || 4, th = mat.userData.th || 4;
+  for (const [i, j, k] of tris) { const A = pts[i], B = pts[j], C = pts[k]; const cr = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x); const q = cr < 0 ? [A, B, C] : [A, C, B];
+    b.tri([q[0].x, y, q[0].y], [q[1].x, y, q[1].y], [q[2].x, y, q[2].y], [0, 1, 0], [q[0].x / tw, q[0].y / th], [q[1].x / tw, q[1].y / th], [q[2].x / tw, q[2].y / th]); } }
+function walls(b, mat, p, y0, y1, vOff) { const ccw = area2(p) > 0, n = p.length / 2; let u = 0; const tw = mat.userData.tw || 4, th = mat.userData.th || 4;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; let ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1]; if (ccw) { [ax, bx] = [bx, ax]; [az, bz] = [bz, az]; }
+    const L = Math.hypot(bx - ax, bz - az); if (L < 0.05) continue; const nx = (bz - az) / L, nz = -(bx - ax) / L;
+    // нормаль наружу: у CCW в системе (x,z) с z на юг наружная сторона — справа
+    b.quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], [-nx, 0, -nz], [[u / tw, (y0 - vOff) / th], [(u + L) / tw, (y0 - vOff) / th], [(u + L) / tw, (y1 - vOff) / th], [u / tw, (y1 - vOff) / th]]); u += L; } }
+function ribbon(b, p, w, y, tw) { for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
+    const nx = -(bz - az) / L * w / 2, nz = (bx - ax) / L * w / 2; b.quad([ax - nx, y, az - nz], [ax + nx, y, az + nz], [bx + nx, y, bz + nz], [bx - nx, y, bz - nz], [0, 1, 0], [[0, 0], [w / tw, 0], [w / tw, L / tw], [0, L / tw]]);
+    // круглый стык
+    if (i > 0) { const s = 8; for (let k = 0; k < s; k++) { const a0 = k / s * 6.283, a1 = (k + 1) / s * 6.283; b.tri([ax, y, az], [ax + Math.cos(a1) * w / 2, y, az + Math.sin(a1) * w / 2], [ax + Math.cos(a0) * w / 2, y, az + Math.sin(a0) * w / 2], [0, 1, 0], [0, 0], [0, 0], [0, 0]); } } } }
+// ---------- тайлы ----------
+const tiles = new Map(); const ROAD_Y = { motorway: 0.06, trunk: 0.06, primary: 0.06, secondary: 0.055, tertiary: 0.05, residential: 0.045, unclassified: 0.045, living_street: 0.045, service: 0.04, track: 0.035, footway: 0.03, path: 0.03, pedestrian: 0.035, cycleway: 0.03, steps: 0.03, water: 0.02 };
+function facadeMat(bd) { const a = bd.a || '', l = bd.l;
+  if (/Героев Тулы, 13$/.test(a)) return MAT.dom13;
+  switch (bd.k) { case 'school': return MAT.school; case 'sad': return MAT.sad; case 'gar': return MAT.garage; case 'ind': return MAT.ind; case 'shop': return MAT.brick; case 'shed': return MAT.wood; case 'house': return hash(a + bd.p[0]) < 0.5 ? MAT.house : MAT.wood; }
+  if (l >= 7) return hash(a + bd.p[0]) < 0.3 ? MAT.dom13 : MAT.panel; if (l >= 3) return hash(a + bd.p[1]) < 0.5 ? MAT.five : MAT.brick; return l > 1 ? MAT.brick : MAT.house; }
+function buildTile(key) {
+  const T = DATA.tiles[key] || {}; const grp = new THREE.Group(); const bufs = new Map(); const B = (m) => { if (!bufs.has(m)) bufs.set(m, new Buf()); return bufs.get(m); };
+  const [tx, tz] = key.split(',').map(Number); const r = rng(tx * 73856093 ^ tz * 19349663 ^ 99); const cols = []; const trees = [];
+  // зоны
+  for (const a of T.a || []) { const k = a.k, m = { dacha: MAT.grass, grass: MAT.grass, wood: MAT.grass, scrub: MAT.grass, park: MAT.grass, field: MAT.field, garzone: MAT.conc, indzone: MAT.conc, cem: MAT.grass, pitch: MAT.pitch, play: MAT.play, park_lot: MAT.asph, water: MAT.water, schoolzone: MAT.ground, sadzone: MAT.ground, build: MAT.dirt, waste: MAT.dirt }[k];
+    if (m) flatPoly(B, m, a.p, k === 'water' ? 0.05 : k === 'pitch' || k === 'play' ? 0.025 : 0.012);
+    // лес и парк — деревья; дачи — домики, если своих зданий на карте нет
+    let xs = a.p.filter((_, i) => i % 2 === 0), zs = a.p.filter((_, i) => i % 2 === 1); const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); const S = (x1 - x0) * (z1 - z0);
+    if (k === 'wood' || k === 'park' || k === 'scrub' || k === 'cem') { const n = Math.min(160, S / (k === 'wood' ? 60 : 160)); for (let i = 0; i < n; i++) { const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0); if (inPoly(x, z, a.p)) trees.push([x, z, 0.7 + r() * 0.6]); } }
+    if (k === 'dacha') { for (let x = x0 + 6; x < x1 - 4; x += 16 + r() * 4) for (let z = z0 + 6; z < z1 - 4; z += 18 + r() * 4) { if (!inPoly(x, z, a.p) || r() < 0.25) continue;
+        const w = 3.5 + r() * 2.5, d = 3 + r() * 2, h = 2.4 + r() * 0.8, m2 = r() < 0.5 ? MAT.wood : MAT.house; const p = [x - w / 2, z - d / 2, x + w / 2, z - d / 2, x + w / 2, z + d / 2, x - w / 2, z + d / 2];
+        walls(B(m2), m2, p, 0, h, 0); flatPoly(B, r() < 0.5 ? MAT.roofRed : MAT.roofGreen, p, h); cols.push(p);
+        for (let k2 = 0; k2 < 3; k2++) trees.push([x + (r() - 0.5) * 12, z + (r() - 0.5) * 12, 0.5 + r() * 0.3]);
+        const fp = [x - 7, z - 8, x + 7, z - 8, x + 7, z + 8, x - 7, z + 8, x - 7, z - 8]; for (let q = 0; q + 3 < fp.length; q += 2) { const L = Math.hypot(fp[q + 2] - fp[q], fp[q + 3] - fp[q + 1]); const fb = B(MAT.fence); const nx = fp[q + 3] - fp[q + 1], nz = -(fp[q + 2] - fp[q]); const ln = Math.hypot(nx, nz);
+          fb.quad([fp[q], 0, fp[q + 1]], [fp[q + 2], 0, fp[q + 3]], [fp[q + 2], 1.3, fp[q + 3]], [fp[q], 1.3, fp[q + 1]], [nx / ln, 0, nz / ln], [[0, 0], [L / 2.5, 0], [L / 2.5, 1.3 / 2], [0, 1.3 / 2]]); } } }
+  }
+  // дороги
+  for (const rd of T.r || []) { const m = rd.k === 'water' ? MAT.water : rd.d ? MAT.dirt : rd.w <= 2.5 || rd.k === 'pedestrian' ? MAT.walk : MAT.asph; ribbon(B(m), rd.p, rd.w, ROAD_Y[rd.k] || 0.04, m.userData.tw || 6); }
+  for (const rl of T.rail || []) { ribbon(B(MAT.ballast), rl.p, 3.2, 0.03, 3); for (const off of [-0.76, 0.76]) { const q = []; ribbonOffset(B(MAT.rail), rl.p, off, 0.09, 0.14); } }
+  // здания
+  for (const bd of T.b || []) { const H = bd.l * (bd.k === 'gar' ? 2.8 : bd.k === 'ind' ? 4 : 2.8) + (bd.l >= 5 ? 1.4 : 0.4); const fm = facadeMat(bd); const pl = bd.l >= 5 ? 1.4 : 0.4;
+    walls(B(MAT.plinth), MAT.plinth, bd.p, 0, pl, 0); walls(B(fm), fm, bd.p, pl, H, pl);
+    flatPoly(B, bd.k === 'house' ? (hash(bd.a || '' + bd.p[0]) < 0.5 ? MAT.roofRed : MAT.roofGreen) : MAT.roof, bd.p, H);
+    cols.push(bd.p);
+    // деревья во дворах многоэтажек
+    if (bd.l >= 5) for (let i = 0; i < 4; i++) trees.push([bd.p[0] + (r() - 0.5) * 50, bd.p[1] + (r() - 0.5) * 50, 0.8 + r() * 0.6]); }
+  for (const [m, b] of bufs) if (b.p.length) grp.add(b.mesh(m));
+  // деревья (одной пачкой)
+  const okTrees = trees.filter(([x, z]) => !cols.some((p) => inPoly(x, z, p)) && !onRoad(T, x, z));
+  if (okTrees.length) { const tr = new THREE.InstancedMesh(TREE_T, MAT.trunk, okTrees.length), cr = new THREE.InstancedMesh(TREE_C, MAT.crown, okTrees.length), cy = new THREE.InstancedMesh(TREE_Y, MAT.crownY, okTrees.length); const o = new THREE.Object3D();
+    okTrees.forEach(([x, z, s], i) => { o.position.set(x, 0, z); o.rotation.y = r() * 6.28; o.scale.setScalar(s); o.updateMatrix(); tr.setMatrixAt(i, o.matrix); cr.setMatrixAt(i, o.matrix); cy.setMatrixAt(i, o.matrix); });
+    for (const im of [tr, cr, cy]) { im.castShadow = true; im.receiveShadow = true; grp.add(im); } }
+  scene.add(grp); return { grp, cols, T };
+}
+function ribbonOffset(b, p, off, y, h) { for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue; const nx = -(bz - az) / L, nz = (bx - ax) / L;
+    const x0 = ax + nx * off, z0 = az + nz * off, x1 = bx + nx * off, z1 = bz + nz * off; b.quad([x0 - nx * 0.04, y, z0 - nz * 0.04], [x0 + nx * 0.04, y, z0 + nz * 0.04], [x1 + nx * 0.04, y, z1 + nz * 0.04], [x1 - nx * 0.04, y, z1 - nz * 0.04], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]); } }
+function onRoad(T, x, z) { for (const rd of T.r || []) { if (rd.w < 3) continue; const p = rd.p; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / L2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < rd.w / 2 + 1.5) return true; } } return false; }
+// дерево: ствол + крона (низкополигонально, ноябрь — полуголое)
+const TREE_T = (() => { const g = new THREE.CylinderGeometry(0.12, 0.28, 7, 7); g.translate(0, 3.5, 0); return g; })();
+const TREE_C = (() => { const g = new THREE.IcosahedronGeometry(2.6, 1); g.scale(1, 1.5, 1); g.translate(0, 8, 0); return g; })();
+const TREE_Y = (() => { const g = new THREE.IcosahedronGeometry(1.7, 0); g.translate(1.2, 6.6, 0.6); return g; })();
+// ---------- стрим ----------
+const P = { x: -8, z: 10, yaw: Math.PI * 0.5, pitch: -0.03, bob: 0 }; let bike = false, run = false;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), MAT.ground); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; MAT.ground.map.repeat.set(1400 / 7, 1400 / 7); scene.add(ground);
+const queue = [];
+function stream(force) { const cx = Math.floor(P.x / TILE), cz = Math.floor(P.z / TILE), R = TOUCH ? 2 : 3; const want = new Set();
+  for (let i = cx - R; i <= cx + R; i++) for (let j = cz - R; j <= cz + R; j++) { const k = i + ',' + j; want.add(k); if (!tiles.has(k) && !queue.includes(k)) queue.push(k); }
+  queue.sort((a, b) => { const [ax, az] = a.split(',').map(Number), [bx, bz] = b.split(',').map(Number); return Math.hypot(ax - cx, az - cz) - Math.hypot(bx - cx, bz - cz); });
+  for (let n = force ? 99 : 1; n > 0 && queue.length; n--) { const k = queue.shift(); if (want.has(k)) tiles.set(k, buildTile(k)); }
+  for (const [k, t] of tiles) if (!want.has(k)) { scene.remove(t.grp); t.grp.traverse((o) => { if (o.geometry && o.geometry !== TREE_T && o.geometry !== TREE_C && o.geometry !== TREE_Y) o.geometry.dispose(); }); tiles.delete(k); } }
+// ---------- где я ----------
+function nearTiles(fn) { const cx = Math.floor(P.x / TILE), cz = Math.floor(P.z / TILE); for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) { const T = DATA.tiles[i + ',' + j]; if (T) fn(T); } }
+function where() { let best = null, bd = 30, road = null, rdd = 14, zone = null;
+  nearTiles((T) => { for (const b of T.b || []) { if (!b.a && !b.n) continue; let d = inPoly(P.x, P.z, b.p) ? 0 : 1e9; for (let i = 0; i < b.p.length && d; i += 2) d = Math.min(d, Math.hypot(b.p[i] - P.x, b.p[i + 1] - P.z)); if (d < bd) { bd = d; best = b; } }
+    for (const rd of T.r || []) { if (!rd.n) continue; const p = rd.p; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz || 1; let t = ((P.x - ax) * dx + (P.z - az) * dz) / L2; t = Math.max(0, Math.min(1, t)); const d = Math.hypot(P.x - ax - dx * t, P.z - az - dz * t); if (d < rdd) { rdd = d; road = rd.n; } } }
+    for (const a of T.a || []) if (a.n && inPoly(P.x, P.z, a.p)) zone = a.n; });
+  return { best, road, zone }; }
+let lastWhere = '';
+function updWhere() { const w = where(); let main = w.best ? (w.best.a ? w.best.a : w.best.n) : w.road ? w.road : 'Тракторозаводский район'; let sub = [];
+  if (w.best && w.best.n && w.best.a) sub.push(w.best.n); if (w.zone) sub.push(w.zone); if (w.road && w.best) sub.push(w.road);
+  const ll = { lat: LAT0 - P.z / KZ, lon: LON0 + P.x / KX }; sub.push(ll.lat.toFixed(5) + ', ' + ll.lon.toFixed(5));
+  $('addr').textContent = main; $('sub2').textContent = sub.join(' · '); if (main !== lastWhere) { lastWhere = main; } }
+// ---------- табличка с адресом на ближайших домах ----------
+const PLATES = []; const plateTex = new Map();
+function plateMat(text) { if (plateTex.has(text)) return plateTex.get(text); const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#1d4fa8'; g.fillRect(0, 0, 512, 128); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(8, 8, 496, 112);
+  g.fillStyle = '#fff'; let f = 52; g.font = `600 ${f}px system-ui,sans-serif`; while (g.measureText(text).width > 470 && f > 22) { f -= 2; g.font = `600 ${f}px system-ui,sans-serif`; } g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 66);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, emissive: 0x111111 }); plateTex.set(text, m); return m; }
+for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial()); m.visible = false; scene.add(m); PLATES.push(m); }
+function updPlates() { const list = []; nearTiles((T) => { for (const b of T.b || []) { if (!b.a) continue; const d = Math.hypot(b.p[0] - P.x, b.p[1] - P.z); if (d < 90) list.push([d, b]); } }); list.sort((a, b) => a[0] - b[0]);
+  PLATES.forEach((pl, i) => { const e = list[i]; if (!e) { pl.visible = false; return; } const b = e[1], p = b.p; let bi = 0, bl = 0; for (let k = 0; k < p.length; k += 2) { const j = (k + 2) % p.length, L = Math.hypot(p[j] - p[k], p[j + 1] - p[k + 1]); if (L > bl) { bl = L; bi = k; } }
+    const j = (bi + 2) % p.length, ax = p[bi], az = p[bi + 1], bx = p[j], bz = p[j + 1], L = bl, ccw = area2(p) > 0; let nx = (bz - az) / L, nz = -(bx - ax) / L; if (!ccw) { nx = -nx; nz = -nz; }
+    const t = 0.12; pl.position.set(ax + (bx - ax) * t + nx * 0.06, b.l >= 5 ? 4.2 : 2.4, az + (bz - az) * t + nz * 0.06); pl.rotation.set(0, Math.atan2(nx, nz), 0); pl.material = plateMat(b.a); pl.visible = true; }); }
+// ---------- мини-карта ----------
+const mm = $('mm'), mg = mm.getContext('2d');
+function drawMap() { const W = mm.width, S = W / 2 / 160; mg.clearRect(0, 0, W, W); mg.save(); mg.beginPath(); mg.arc(W / 2, W / 2, W / 2, 0, 7); mg.clip(); mg.fillStyle = '#20242acc'; mg.fillRect(0, 0, W, W);
+  mg.translate(W / 2, W / 2); mg.rotate(P.yaw); mg.scale(S, S); mg.translate(-P.x, -P.z);
+  nearTiles((T) => { for (const a of T.a || []) { mg.fillStyle = a.k === 'water' ? '#4a6a8a' : a.k === 'dacha' ? '#4a5a3a' : a.k === 'wood' || a.k === 'park' ? '#3a5a3a' : null; if (!mg.fillStyle || mg.fillStyle === '#000000') continue; poly(a.p); mg.fill(); }
+    mg.strokeStyle = '#d8d0b8'; mg.lineCap = 'round'; for (const r of T.r || []) { mg.lineWidth = Math.max(1.5, r.w); mg.beginPath(); for (let i = 0; i < r.p.length; i += 2) i ? mg.lineTo(r.p[i], r.p[i + 1]) : mg.moveTo(r.p[i], r.p[i + 1]); mg.stroke(); }
+    for (const b of T.b || []) { mg.fillStyle = /Героев Тулы, 13$/.test(b.a || '') ? '#ff7a59' : b.l >= 5 ? '#9aa4b4' : '#7a7468'; poly(b.p); mg.fill(); } });
+  mg.restore(); mg.fillStyle = '#ff2a4a'; mg.beginPath(); mg.moveTo(W / 2, W / 2 - 12); mg.lineTo(W / 2 + 8, W / 2 + 9); mg.lineTo(W / 2 - 8, W / 2 + 9); mg.fill();
+  mg.fillStyle = '#fff'; mg.font = 'bold 22px system-ui'; mg.textAlign = 'center'; const nx = W / 2 - Math.sin(P.yaw) * (W / 2 - 18), ny = W / 2 - Math.cos(P.yaw) * (W / 2 - 18); mg.fillText('С', nx, ny + 8); }
+function poly(p) { mg.beginPath(); for (let i = 0; i < p.length; i += 2) i ? mg.lineTo(p[i], p[i + 1]) : mg.moveTo(p[i], p[i + 1]); mg.closePath(); }
+// ---------- «куда пойти» ----------
+const PLACES = [{ n: 'Дом: ул. Героев Тулы, 13', x: -8, z: 10 }, (() => { const q = toXZ(48.82002, 44.6302616); return { n: 'Спартановка', x: q.x, z: q.z }; })()];
+for (const k in DATA.tiles) for (const b of DATA.tiles[k].b || []) if (b.n) { const x = b.p[0], z = b.p[1]; PLACES.push({ n: b.n + (b.a ? ' — ' + b.a : ''), x: x + 6, z: z + 6 }); }
+for (const k in DATA.tiles) for (const a of DATA.tiles[k].a || []) if (a.n && (a.k === 'res' || a.k === 'dacha' || a.k === 'park')) PLACES.push({ n: (a.k === 'dacha' ? 'Дачи: ' : '') + a.n, x: a.p[0], z: a.p[1] });
+const ADDR = []; for (const k in DATA.tiles) for (const b of DATA.tiles[k].b || []) if (b.a) ADDR.push({ n: b.a, x: b.p[0], z: b.p[1] });
+function travelList() { const q = $('q').value.trim().toLowerCase(); const src = q ? PLACES.concat(ADDR).filter((p) => p.n.toLowerCase().includes(q)) : PLACES; $('pls').innerHTML = '';
+  src.slice(0, 60).forEach((p) => { const b = document.createElement('button'); b.className = 'pl'; b.textContent = p.n + '  ·  ' + Math.round(Math.hypot(p.x - P.x, p.z - P.z)) + ' м'; b.onclick = () => go(p); $('pls').appendChild(b); }); }
+function go(p) { $('travel').style.display = 'none'; P.x = p.x; P.z = p.z; for (let k = 0; k < 40 && blocked(P.x, P.z); k++) { P.x += 3; } stream(true); toast(p.n); }
+function openTravel() { if (document.pointerLockElement) document.exitPointerLock(); $('travel').style.display = 'block'; $('q').value = ''; travelList(); }
+$('q').addEventListener('input', travelList); $('q').addEventListener('keydown', (e) => e.stopPropagation()); $('tClose').onclick = () => ($('travel').style.display = 'none');
+// ---------- управление ----------
+const keys = {};
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyB') toggleBike(); if (e.code === 'KeyM') openTravel(); if (e.code === 'Escape') { if ($('travel').style.display === 'block') $('travel').style.display = 'none'; else window.__esc(); } });
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+const cv = renderer.domElement; cv.addEventListener('click', () => { if (started && !TOUCH && document.pointerLockElement !== cv) cv.requestPointerLock && cv.requestPointerLock(); });
+addEventListener('mousemove', (e) => { if (document.pointerLockElement === cv && !(window.__drone && __drone.on)) { P.yaw -= e.movementX * 0.0022; P.pitch = Math.max(-1.4, Math.min(1.4, P.pitch - e.movementY * 0.0022)); } });
+const stick = { id: -1, x: 0, y: 0, cx: 0, cy: 0 }, look = { id: -1, x: 0, y: 0 };
+if (TOUCH) { $('touch').style.display = 'block';
+  addEventListener('pointerdown', (e) => { if (!started || e.target.closest('#travel') || e.target.id === 'drBtn' || e.target.classList.contains('drT')) return; if (e.target.id === 'tRun') { run = !run; e.target.style.background = run ? '#e0a83a99' : '#0006'; return; } if (e.target.id === 'tBike') { toggleBike(); return; } if (e.target.id === 'tMap') { openTravel(); return; }
+    if (e.clientX < innerWidth * 0.42 && stick.id < 0) { stick.id = e.pointerId; stick.cx = e.clientX; stick.cy = e.clientY; } else if (look.id < 0) { look.id = e.pointerId; look.x = e.clientX; look.y = e.clientY; } });
+  addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) { stick.x = Math.max(-1, Math.min(1, (e.clientX - stick.cx) / 55)); stick.y = Math.max(-1, Math.min(1, (e.clientY - stick.cy) / 55)); $('knob').style.transform = `translate(${stick.x * 40}px,${stick.y * 40}px)`; }
+    if (e.pointerId === look.id && !(window.__drone && __drone.on)) { P.yaw -= (e.clientX - look.x) * 0.005; P.pitch = Math.max(-1.4, Math.min(1.4, P.pitch - (e.clientY - look.y) * 0.005)); look.x = e.clientX; look.y = e.clientY; } });
+  const up = (e) => { if (e.pointerId === stick.id) { stick.id = -1; stick.x = stick.y = 0; $('knob').style.transform = ''; } if (e.pointerId === look.id) look.id = -1; }; addEventListener('pointerup', up); addEventListener('pointercancel', up); }
+function toggleBike() { bike = !bike; $('mode').textContent = bike ? 'на велосипеде' : 'пешком'; toast(bike ? '🚲 Велосипед. До Спартановки — минуты три.' : 'Пешком.'); }
+function blocked(x, z) { let hit = false; const cx = Math.floor(x / TILE), cz = Math.floor(z / TILE); for (let i = cx - 1; i <= cx + 1 && !hit; i++) for (let j = cz - 1; j <= cz + 1 && !hit; j++) { const t = tiles.get(i + ',' + j); if (!t) continue; for (const p of t.cols) if (inPoly(x, z, p)) { hit = true; break; } } return hit; }
+let toastT = 0; function toast(t, ms = 2600) { const e = $('toast'); e.textContent = t; e.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => (e.style.opacity = 0), ms); }
+// ---------- звук ----------
+let AC = null, master = null;
+function audio() { if (AC) return; try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } master = AC.createGain(); master.gain.value = 0.8; master.connect(AC.destination);
+  const b = AC.createBuffer(1, AC.sampleRate * 4, AC.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3; }
+  const s = AC.createBufferSource(); s.buffer = b; s.loop = true; const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260; const g = AC.createGain(); g.gain.value = 0.25; s.connect(f); f.connect(g); g.connect(master); s.start(); }
+function step(v) { if (!AC) return; const t = AC.currentTime, s = AC.createBufferSource(), b = AC.createBuffer(1, AC.sampleRate * 0.08, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  s.buffer = b; const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; const g = AC.createGain(); g.gain.value = v; s.connect(f); f.connect(g); g.connect(master); s.start(t); }
+// ---------- дрон ----------
+const DRONE = window.makeDrone ? window.makeDrone({ canvas: renderer.domElement, range: 300, player: () => ({ x: P.x, y: 1.6, z: P.z }), ground: () => 0, look: () => ({ yaw: P.yaw, pitch: P.pitch }),
+  setCam: (x, y, z, yaw, pitch, roll) => { camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, roll); }, ac: () => AC, out: () => master }) : null;
+// ---------- цикл ----------
+let started = false, last = performance.now(), clock = 0, whereT = 0, plateT = 0, mapT = 0, lastStep = 0;
+function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt; if (started) tick(dt); renderer.render(scene, camera); if (DRONE) DRONE.after(); requestAnimationFrame(frame); }
+function tick(dt) {
+  const DR = DRONE && DRONE.on;
+  let fx = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.y, sx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x;
+  const l = Math.hypot(fx, sx); if (l > 1) { fx /= l; sx /= l; }
+  if (!DR && l > 0.05) { const sp = (bike ? 9 : keys.ShiftLeft || keys.ShiftRight || run ? 5.5 : 2.3) * dt; const c = Math.cos(P.yaw), s = Math.sin(P.yaw);
+    const dx = (-s * fx + c * sx) * sp, dz = (-c * fx - s * sx) * sp; if (!blocked(P.x + dx, P.z)) P.x += dx; if (!blocked(P.x, P.z + dz)) P.z += dz; P.bob += dt * (bike ? 4 : 7) * Math.min(1, l);
+    if (P.bob - lastStep > Math.PI && !bike) { lastStep = P.bob; step(0.18); } }
+  stream(false);
+  const cxp = DR ? DRONE.x : P.x, czp = DR ? DRONE.z : P.z;
+  ground.position.set(Math.round(cxp / 7) * 7, 0, Math.round(czp / 7) * 7);
+  sun.position.set(cxp - 40, 80, czp - 30); sun.target.position.set(cxp, 0, czp);
+  if (!DR || !DRONE.update()) { camera.position.set(P.x, (bike ? 1.75 : 1.64) + Math.sin(P.bob) * (bike ? 0.01 : 0.03), P.z); camera.rotation.set(P.pitch + Math.sin(clock * 0.7) * 0.003, P.yaw + Math.sin(clock * 0.45) * 0.003, Math.sin(P.bob * 0.5) * 0.004); }
+  whereT -= dt; if (whereT < 0) { whereT = 0.4; updWhere(); }
+  plateT -= dt; if (plateT < 0) { plateT = 0.8; updPlates(); }
+  mapT -= dt; if (mapT < 0) { mapT = 0.15; drawMap(); }
+  $('clk').textContent = 'ноябрь · 14:50:' + String(Math.floor(clock) % 60).padStart(2, '0');
+}
+// ---------- старт ----------
+stream(true); camera.position.set(P.x, 1.64, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
+requestAnimationFrame((t) => { last = t; frame(t); });
+const ready = () => { if (done >= pend) { $('play').textContent = 'Выйти во двор'; } else { $('play').textContent = 'Загрузка… ' + Math.round(done / Math.max(1, pend) * 100) + '%'; setTimeout(ready, 200); } }; ready();
+$('play').onclick = () => { started = true; $('start').style.display = 'none'; audio(); if (!TOUCH && cv.requestPointerLock) cv.requestPointerLock(); updWhere(); toast('ул. Героев Тулы, 13. Ноябрь, 14:50.', 3000); };
+$('back').onclick = () => window.__esc();
+window.__esc = () => { if (window.__drone && __drone.on) { __drone.stop('Дрон вернулся.'); return 'drone'; } location.href = 'index.html'; return 'menu'; };
+window.__real = { P, tiles, DATA, go, PLACES, ADDR, tick: (n, dt) => { for (let i = 0; i < n; i++) tick(dt || 1 / 30); } };
+})();
+</script></body></html>
