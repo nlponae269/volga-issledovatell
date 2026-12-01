@@ -34,16 +34,17 @@ scene.add(sun, sun.target);
 
 // --- земля: трава / опавшие листья / тропа / трасса, всё в шейдере по мировым координатам ---
 const GS = MOBILE ? 180 : 260, GSEG = MOBILE ? 90 : 130;
+const SNOWFX = { value: 0 };   /* ивент «Первый снег» (tb_snow.js): 0 — нет, 1 — присыпало */
 const groundMat = std({ map: TX.grass, normalMap: TX.leavesN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1 });
 groundMat.onBeforeCompile = (sh) => {
-  Object.assign(sh.uniforms, { tLeaves: { value: TX.leaves }, tSand: { value: TX.sand }, tSandN: { value: TX.sandN }, tAsph: { value: TX.asph }, tYard: { value: TX.yard || TX.sand }, tWalk: { value: TX.walk || TX.asph }, tNoise: { value: TX.noise }, tRefl: REFL.tex, uRes: REFL.res, uReflOn: REFL.on, uTimeG: SHARED.uTime });
+  Object.assign(sh.uniforms, { tLeaves: { value: TX.leaves }, tSand: { value: TX.sand }, tSandN: { value: TX.sandN }, tAsph: { value: TX.asph }, tYard: { value: TX.yard || TX.sand }, tWalk: { value: TX.walk || TX.asph }, tNoise: { value: TX.noise }, tRefl: REFL.tex, uRes: REFL.res, uReflOn: REFL.on, uTimeG: SHARED.uTime, uSnowFx: SNOWFX });
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\n' + GLSL_WORLD)
     .replace('#include <beginnormal_vertex>', `
        vec3 objectNormal = normalize(vec3(h0-groundH(wp0.xz+vec2(0.5,0.0)), 0.5, h0-groundH(wp0.xz+vec2(0.0,0.5))));`)
     .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, h0, position.z); vW = vec3(wp0.x, h0, wp0.z);')
     .replace('#include <uv_vertex>', '#include <uv_vertex>\n vec3 wp0 = (modelMatrix*vec4(position,1.0)).xyz; float h0 = groundH(wp0.xz); vMapUv = wp0.xz; vNormalMapUv = wp0.xz/2.0;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-    varying vec3 vW; uniform sampler2D tLeaves, tSand, tSandN, tAsph, tYard, tWalk, tNoise, tRefl; uniform vec2 uRes; uniform float uReflOn, uTimeG; float gRough = 1.0; float gPath = 0.0; vec3 dvRefl = vec3(0.0); float dvK = 0.0;\n` + GLSL_WORLD)
+    varying vec3 vW; uniform sampler2D tLeaves, tSand, tSandN, tAsph, tYard, tWalk, tNoise, tRefl; uniform vec2 uRes; uniform float uReflOn, uTimeG, uSnowFx; float gRough = 1.0; float gPath = 0.0; vec3 dvRefl = vec3(0.0); float dvK = 0.0;\n` + GLSL_WORLD)
     .replace('#include <map_fragment>', `
       vec2 wp = vW.xz;
       vec4 nA = texture2D(tNoise, wp*0.0105), nB = texture2D(tNoise, wp*0.043+0.31), nC = texture2D(tNoise, wp*0.17+0.77);
@@ -146,10 +147,14 @@ groundMat.onBeforeCompile = (sh) => {
           rip += rn * 0.018 * pud; }
         vec3 refl = texture2D(tRefl, vec2(gl_FragCoord.x / uRes.x, 1.0 - gl_FragCoord.y / uRes.y) + rip).rgb;
         float sheen = 0.45 + 0.55*smoothstep(0.35, 0.7, texture2D(tNoise, wp*0.06 + 0.2).g); sheen *= 1.0 - pIn*0.3*road;
+        float snw = uSnowFx * smoothstep(0.35, 0.7, texture2D(tNoise, wp*0.37 + 0.13).r*0.45 + nC.b*0.25 + nB.g*0.35 + uSnowFx*0.45 - 0.2) * (1.0 - road*0.9) * (1.0 - pud*0.95) * (1.0 - walk*0.45) * (1.0 - drv*(1.0 - road)*0.6);
+        snw = max(snw, uSnowFx * curb * 0.7);
+        col = mix(col, vec3(0.84,0.86,0.9) * (0.9 + 0.12*nC.r), snw);
         dvK = uReflOn * (pud * mix(0.7, 0.9, fr) + (1.0 - pud) * (wetAll*sheen + halo*0.4) * mix(0.08, 0.55, fr));
         dvRefl = refl * vec3(0.8,0.82,0.85) * dvK + vec3(0.9, 0.92, 0.95) * rpl * pud * 0.22 * uReflOn;
+        dvK *= 1.0 - snw*0.9; dvRefl *= 1.0 - snw*0.9;
         col = mix(col, col*0.3, pud);
-        gRough = mix(mix(0.93 - halo*0.25, mix(0.55, 0.22, sheen), wetAll), mix(0.05, 0.3, uReflOn), pud); gPath = max(road, walk); }` : ''}
+        gRough = mix(mix(0.93 - halo*0.25, mix(0.55, 0.22, sheen), wetAll), mix(0.05, 0.3, uReflOn), pud); gRough = mix(gRough, 0.8, snw); gPath = max(road, walk); }` : ''}
       if (abs(vW.x) > 16777216.0 || abs(vW.z) > 16777216.0) discard;
       diffuseColor.rgb *= col;
       ${DVOR ? 'diffuseColor.rgb *= (1.0 - dvK); totalEmissiveRadiance += dvRefl;' : ''}
@@ -176,8 +181,9 @@ const grass = (() => {
   for (let i = 0; i < N; i++) { A[i * 4] = r() * GRASS_S; A[i * 4 + 1] = r() * GRASS_S; A[i * 4 + 2] = r() * 6.283; A[i * 4 + 3] = 0.6 + r() * 0.8; }
   g.setAttribute('aI', new THREE.InstancedBufferAttribute(A, 4)); g.instanceCount = N;
   const mat = DVOR ? std({ color: 0xb8a878, side: THREE.DoubleSide, roughness: 0.9 }) : std({ map: TX.blades, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.95 });
+  mat.userData.snowP = 1;   /* снег на траве считается в своём шейдере */
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uC: { value: new V3() }, uS: { value: GRASS_S }, uTime: SHARED.uTime, tNoise: { value: TX.noise } }); mat.userData.sh = sh;
+    Object.assign(sh.uniforms, { uC: { value: new V3() }, uS: { value: GRASS_S }, uTime: SHARED.uTime, tNoise: { value: TX.noise }, uSnowFx: SNOWFX }); mat.userData.sh = sh;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aI; uniform vec3 uC; uniform float uS, uTime; uniform sampler2D tNoise; varying float vTint, vHt;\n' + GLSL_WORLD)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0,1.0,0.0);')
       .replace('#include <begin_vertex>', `
@@ -195,9 +201,9 @@ const grass = (() => {
         p.x += w; p.z += w*0.5;
         vec3 transformed = vec3(bp.x, groundH(bp), bp.y) + p;
         vTint = nz.g; vHt = uv.y;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTint, vHt;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTint, vHt; uniform float uSnowFx;')
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
-      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(0.9,0.95,0.8), vec3(1.25,1.1,0.72), smoothstep(0.4,0.75,vTint)) * mix(0.32, 1.0, vHt);' + (FIELD ? ' diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.333))) * vec3(1.95,1.5,0.62);' : '') + (DVOR ? ' diffuseColor.rgb = mix(mix(vec3(0.2,0.24,0.1), vec3(0.42,0.36,0.18), smoothstep(0.35,0.75,vTint)), vec3(0.55,0.48,0.3), vHt*0.55) * mix(0.35, 0.8, vHt);' : '') + (SNOW ? ' diffuseColor.rgb *= vec3(0.9,0.75,0.55);' : '') + (HOUSE ? ' totalEmissiveRadiance += diffuseColor.rgb * 0.45;' : ''));
+      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(0.9,0.95,0.8), vec3(1.25,1.1,0.72), smoothstep(0.4,0.75,vTint)) * mix(0.32, 1.0, vHt);' + (FIELD ? ' diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.333))) * vec3(1.95,1.5,0.62);' : '') + (DVOR ? ' diffuseColor.rgb = mix(mix(vec3(0.2,0.24,0.1), vec3(0.42,0.36,0.18), smoothstep(0.35,0.75,vTint)), vec3(0.55,0.48,0.3), vHt*0.55) * mix(0.35, 0.8, vHt);' : '') + (SNOW ? ' diffuseColor.rgb *= vec3(0.9,0.75,0.55);' : '') + (HOUSE ? ' totalEmissiveRadiance += diffuseColor.rgb * 0.45;' : '') + ' diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8,0.82,0.86), uSnowFx * smoothstep(0.3, 1.0, vHt) * 0.75);');
   };
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.position.y = GROUND_Y; scene.add(mesh);
   return { mesh, update(p) { if (mat.userData.sh) mat.userData.sh.uniforms.uC.value.copy(p); } };
