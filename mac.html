@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тишина для Mac</title>
+<style>
+  :root { --bg: #0b0d12; --fg: #ece8e1; --dim: #9a968f; --acc: #e9805e; --card: #161a22; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 48px 16px 64px; }
+  h1 { font-weight: 300; letter-spacing: .3em; font-size: 34px; margin: 0 0 4px; }
+  .sub { color: var(--dim); margin: 0 0 32px; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 18px 20px; margin: 0 0 12px; font: 600 17px/1.2 inherit; cursor: pointer; text-align: left; color: #fff; background: linear-gradient(90deg, #e9805e, #a35cff); }
+  .btn.alt { background: var(--card); border: 1px solid #2a2f3a; }
+  .btn small { display: block; font-weight: 400; opacity: .75; margin-top: 4px; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .prog { margin: 20px 0 28px; }
+  .track { height: 10px; background: #222733; border-radius: 5px; overflow: hidden; }
+  .bar { height: 100%; width: 100%; background: var(--acc); transform: scaleX(0); transform-origin: left; }
+  .txt { color: var(--dim); font-size: 14px; margin-top: 8px; }
+  ol { padding-left: 20px; } li { margin: 0 0 10px; }
+  code { background: #1e2430; padding: 3px 8px; border-radius: 6px; user-select: all; font-size: 14px; }
+  .note { color: var(--dim); font-size: 14px; }
+  a { color: var(--acc); }
+</style>
+</head>
+<body>
+<main>
+  <h1>ТИШИНА</h1>
+  <p class="sub">для macOS · Героев Тулы, 13 · ноябрь, 14:50</p>
+
+  <button class="btn" data-k="as">Скачать для Mac на Apple M1–M4<small>Tishina-macOS-AppleSilicon.dmg · 348 МБ</small></button>
+  <button class="btn alt" data-k="in">Скачать для Mac на Intel<small>Tishina-macOS-Intel.dmg · 354 МБ</small></button>
+  <p class="note">Какой у тебя Mac: меню  → «Об этом Mac». «Chip Apple M…» — первая кнопка, «Intel» — вторая.</p>
+
+  <div class="prog" id="prog" hidden>
+    <div class="track"><div class="bar" id="bar"></div></div>
+    <div class="txt" id="txt">Скачиваю…</div>
+  </div>
+
+  <h2>Как запустить</h2>
+  <ol>
+    <li>Дождись 100% — файл <b>.dmg</b> сохранится в «Загрузки».</li>
+    <li>Открой его и перетащи <b>Tishina.app</b> в «Программы».</li>
+    <li>Открой Терминал, вставь строку и нажми Enter:<br><code>xattr -cr /Applications/Tishina.app</code><br><span class="note">Без этого macOS пишет «приложение повреждено» — игра просто не подписана платным сертификатом Apple.</span></li>
+    <li>Запускай из «Программ». Во весь экран — F11 или Ctrl+Cmd+F.</li>
+  </ol>
+  <p class="note">Версия без музыки. Или играй прямо в браузере: <a href="./">открыть игру</a>.</p>
+</main>
+<script>
+// DMG лежит частями по ≤92 МБ на AppDeploy (лимит загрузки 100 МБ). Страница качает их по очереди и сохраняет одним файлом.
+const BASE = 'https://app-6vyqao.v2.appdeploy.ai/resources/mac/';
+const SETS = {
+  as: { name: 'Tishina-macOS-AppleSilicon.dmg', parts: ['as0', 'as1', 'as2', 'as3'], size: 364703744 },
+  in: { name: 'Tishina-macOS-Intel.dmg', parts: ['in0', 'in1', 'in2', 'in3', 'in4'], size: 371017728 },
+};
+let busy = false;
+const bar = document.getElementById('bar'), txt = document.getElementById('txt'), btns = document.querySelectorAll('[data-k]');
+async function go(k) {
+  if (busy) return; busy = true; btns.forEach((b) => (b.disabled = true));
+  const s = SETS[k], chunks = []; let got = 0;
+  document.getElementById('prog').hidden = false;
+  const show = () => { const p = got / s.size; bar.style.transform = 'scaleX(' + p + ')'; txt.textContent = 'Скачиваю ' + s.name + ': ' + Math.round(got / 1048576) + ' из ' + Math.round(s.size / 1048576) + ' МБ (' + Math.floor(p * 100) + '%)'; };
+  try {
+    for (const part of s.parts) {
+      let ok = false;
+      for (let tr = 0; tr < 3 && !ok; tr++) {
+        const start = chunks.length, g0 = got;
+        try {
+          const r = await fetch(BASE + part + '.bin', { cache: 'no-store' });
+          if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+          const rd = r.body.getReader();
+          for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.byteLength; show(); }
+          ok = true;
+        } catch (e) { chunks.length = start; got = g0; if (tr === 2) throw e; }
+      }
+    }
+    if (got !== s.size) throw new Error('размер не сошёлся');
+    const url = URL.createObjectURL(new Blob(chunks, { type: 'application/x-apple-diskimage' }));
+    const a = document.createElement('a'); a.href = url; a.download = s.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 300000);
+    txt.textContent = 'Готово: ' + s.name + ' — смотри «Загрузки». Дальше шаги ниже.';
+  } catch (e) {
+    txt.textContent = 'Не скачалось (' + e.message + '). Проверь интернет и нажми ещё раз.';
+  } finally { busy = false; btns.forEach((b) => (b.disabled = false)); }
+}
+btns.forEach((b) => b.addEventListener('click', () => go(b.dataset.k)));
+</script>
+</body>
+</html>
