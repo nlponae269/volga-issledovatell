@@ -14,6 +14,7 @@ for a in arm64 x64; do
 import plistlib,sys; p=sys.argv[1]; d=plistlib.load(open(p,'rb'))
 d.update(CFBundleName='Тишина',CFBundleDisplayName='Тишина',CFBundleIdentifier='ru.volga.tishina',CFBundleIconFile='tishina.icns',CFBundleShortVersionString='1.0.0',CFBundleVersion='1')
 plistlib.dump(d,open(p,'wb'))" $D/Tishina.app/Contents/Info.plist
+  find $D -type d -name "*.lproj" ! -name ru.lproj ! -name en.lproj ! -name en_GB.lproj ! -name Base.lproj -prune -exec rm -rf {} +   # лишние языки: DMG < 400 МБ
   ln -s /Applications $D/Applications; cp mac/README_DMG.txt "$D/ЕСЛИ НЕ ОТКРЫВАЕТСЯ.txt"
   n=$([ $a = arm64 ] && echo AppleSilicon || echo Intel)
   xorriso -as mkisofs -quiet -R -iso-level 3 -V TISHINA -o $ROOT/dist/Tishina-macOS-$n.dmg $D
