@@ -61,6 +61,12 @@ if (PBR_ON) {
     // сгенерированные текстуры двора (по фото автора / Nano Banana Pro)
     TX.asph = pbrT('tex/ai/dv_asph.jpg', true); TX.walk = pbrT('tex/ai/dv_walk.jpg', true);
     M.conc.map = pbrT('tex/ai/dv_conc.jpg', true, 1 / 2.5); M.conc.needsUpdate = true;
+    // v2 (Higgsfield, ноябрь 2026): фото-сканы двора — земля, асфальт, тротуар, трава, бетон, кирпич, доски, шифер, краска, металл
+    TX.yard = pbrT('tex/ai/dv2_yard.jpg', true); TX.yard2 = pbrT('tex/ai/dv2_yard2.jpg', true); TX.asph = pbrT('tex/ai/dv2_asph.jpg', true); TX.walk = pbrT('tex/ai/dv2_walk.jpg', true);
+    TX.sand = pbrT('tex/ai/dv2_dirt.jpg', true); TX.grass = pbrT('tex/ai/dv2_grass.jpg', true);
+    const v2 = (m, f, sx, sy, ns, keepCol) => { m.map = pbrT(`tex/ai/${f}.jpg`, true, 1 / sx, 1 / sy); m.normalMap = pbrT(`tex/ai/${f}_n.jpg`, false, 1 / sx, 1 / sy); m.normalScale = new THREE.Vector2(ns, ns); if (!keepCol) m.color.setRGB(1, 1, 1); m.needsUpdate = true; };
+    v2(M.conc, 'dv2_conc', 2.5, 2.5, 1.0, true); v2(M.brick, 'dv2_brick', 1.45, 1.25, 0.9); v2(M.plank, 'dv2_plank', 1.1, 1.1, 1.0); v2(M.slate, 'dv2_slate', 1.8, 1.8, 1.2);
+    v2(M.paint, 'dv2_paint', 1.3, 1.3, 0.5, true); v2(M.metal, 'dv2_metal', 1.2, 1.2, 0.45, true);
     M.bark.map = pbrT('tex/ai/bark_poplar.jpg', true, 1 / 0.5, 1 / 0.6); M.bark.color.setRGB(1, 1, 1); M.bark.needsUpdate = true;
     PBR.brick = { map: pbrT('tex/brick_wall_003_diff.jpg', true), nor: pbrT('tex/brick_wall_003_nor.jpg', false), arm: pbrT('tex/brick_wall_003_arm.jpg', false) };
     for (const [n, k, o] of [['exterior_aircon_unit', 'm_ac'], ['security_light', 'm_slight', { emissive: 0xfff2d8 }], ['metal_trash_can', 'm_can', { col: true }], ['trashbag', 'm_bag'], ['old_tyre', 'm_tyre'],

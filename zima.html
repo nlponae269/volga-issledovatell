@@ -589,6 +589,12 @@ if (PBR_ON) {
     // сгенерированные текстуры двора (по фото автора / Nano Banana Pro)
     TX.asph = pbrT('tex/ai/dv_asph.jpg', true); TX.walk = pbrT('tex/ai/dv_walk.jpg', true);
     M.conc.map = pbrT('tex/ai/dv_conc.jpg', true, 1 / 2.5); M.conc.needsUpdate = true;
+    // v2 (Higgsfield, ноябрь 2026): фото-сканы двора — земля, асфальт, тротуар, трава, бетон, кирпич, доски, шифер, краска, металл
+    TX.yard = pbrT('tex/ai/dv2_yard.jpg', true); TX.yard2 = pbrT('tex/ai/dv2_yard2.jpg', true); TX.asph = pbrT('tex/ai/dv2_asph.jpg', true); TX.walk = pbrT('tex/ai/dv2_walk.jpg', true);
+    TX.sand = pbrT('tex/ai/dv2_dirt.jpg', true); TX.grass = pbrT('tex/ai/dv2_grass.jpg', true);
+    const v2 = (m, f, sx, sy, ns, keepCol) => { m.map = pbrT(`tex/ai/${f}.jpg`, true, 1 / sx, 1 / sy); m.normalMap = pbrT(`tex/ai/${f}_n.jpg`, false, 1 / sx, 1 / sy); m.normalScale = new THREE.Vector2(ns, ns); if (!keepCol) m.color.setRGB(1, 1, 1); m.needsUpdate = true; };
+    v2(M.conc, 'dv2_conc', 2.5, 2.5, 1.0, true); v2(M.brick, 'dv2_brick', 1.45, 1.25, 0.9); v2(M.plank, 'dv2_plank', 1.1, 1.1, 1.0); v2(M.slate, 'dv2_slate', 1.8, 1.8, 1.2);
+    v2(M.paint, 'dv2_paint', 1.3, 1.3, 0.5, true); v2(M.metal, 'dv2_metal', 1.2, 1.2, 0.45, true);
     M.bark.map = pbrT('tex/ai/bark_poplar.jpg', true, 1 / 0.5, 1 / 0.6); M.bark.color.setRGB(1, 1, 1); M.bark.needsUpdate = true;
     PBR.brick = { map: pbrT('tex/brick_wall_003_diff.jpg', true), nor: pbrT('tex/brick_wall_003_nor.jpg', false), arm: pbrT('tex/brick_wall_003_arm.jpg', false) };
     for (const [n, k, o] of [['exterior_aircon_unit', 'm_ac'], ['security_light', 'm_slight', { emissive: 0xfff2d8 }], ['metal_trash_can', 'm_can', { col: true }], ['trashbag', 'm_bag'], ['old_tyre', 'm_tyre'],
@@ -1064,14 +1070,14 @@ const GS = MOBILE ? 180 : 260, GSEG = MOBILE ? 90 : 130;
 const SNOWFX = { value: 0 };   /* ивент «Первый снег» (tb_snow.js): 0 — нет, 1 — присыпало */
 const groundMat = std({ map: TX.grass, normalMap: TX.leavesN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1 });
 groundMat.onBeforeCompile = (sh) => {
-  Object.assign(sh.uniforms, { tLeaves: { value: TX.leaves }, tSand: { value: TX.sand }, tSandN: { value: TX.sandN }, tAsph: { value: TX.asph }, tYard: { value: TX.yard || TX.sand }, tWalk: { value: TX.walk || TX.asph }, tNoise: { value: TX.noise }, tRefl: REFL.tex, uRes: REFL.res, uReflOn: REFL.on, uTimeG: SHARED.uTime, uSnowFx: SNOWFX });
+  Object.assign(sh.uniforms, { tLeaves: { value: TX.leaves }, tSand: { value: TX.sand }, tSandN: { value: TX.sandN }, tAsph: { value: TX.asph }, tYard: { value: TX.yard || TX.sand }, tYard2: { value: TX.yard2 || TX.yard || TX.sand }, tWalk: { value: TX.walk || TX.asph }, tNoise: { value: TX.noise }, tRefl: REFL.tex, uRes: REFL.res, uReflOn: REFL.on, uTimeG: SHARED.uTime, uSnowFx: SNOWFX });
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\n' + GLSL_WORLD)
     .replace('#include <beginnormal_vertex>', `
        vec3 objectNormal = normalize(vec3(h0-groundH(wp0.xz+vec2(0.5,0.0)), 0.5, h0-groundH(wp0.xz+vec2(0.0,0.5))));`)
     .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, h0, position.z); vW = vec3(wp0.x, h0, wp0.z);')
     .replace('#include <uv_vertex>', '#include <uv_vertex>\n vec3 wp0 = (modelMatrix*vec4(position,1.0)).xyz; float h0 = groundH(wp0.xz); vMapUv = wp0.xz; vNormalMapUv = wp0.xz/2.0;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-    varying vec3 vW; uniform sampler2D tLeaves, tSand, tSandN, tAsph, tYard, tWalk, tNoise, tRefl; uniform vec2 uRes; uniform float uReflOn, uTimeG, uSnowFx; float gRough = 1.0; float gPath = 0.0; vec3 dvRefl = vec3(0.0); float dvK = 0.0;\n` + GLSL_WORLD)
+    varying vec3 vW; uniform sampler2D tLeaves, tSand, tSandN, tAsph, tYard, tYard2, tWalk, tNoise, tRefl; uniform vec2 uRes; uniform float uReflOn, uTimeG, uSnowFx; float gRough = 1.0; float gPath = 0.0; vec3 dvRefl = vec3(0.0); float dvK = 0.0;\n` + GLSL_WORLD)
     .replace('#include <map_fragment>', `
       vec2 wp = vW.xz;
       vec4 nA = texture2D(tNoise, wp*0.0105), nB = texture2D(tNoise, wp*0.043+0.31), nC = texture2D(tNoise, wp*0.17+0.77);
@@ -1121,7 +1127,7 @@ groundMat.onBeforeCompile = (sh) => {
         float road = 1.0 - smoothstep(3.95, 4.05, rd);
         float curb = (1.0 - smoothstep(4.0, 4.3, rd)) * (1.0 - road);
         float walk = (1.0 - smoothstep(6.3, 6.6, rd + nB.r*0.4)) * (1.0 - road) * (1.0 - curb);
-        vec3 as = texture2D(tAsph, wp/4.0).rgb * mix(0.62, 0.82, nB.g);                                   // мокрый асфальт (фото-текстура)
+        vec3 as = texture2D(tAsph, wp/6.5).rgb * mix(0.62, 0.82, nB.g);                                   // мокрый асфальт (фото-текстура)
         float mkx = (1.0 - smoothstep(0.06, 0.09, ax)) * step(fract(wp.y/6.0), 0.5) * step(4.5, az);
         float mkz = (1.0 - smoothstep(0.06, 0.09, az)) * step(fract(wp.x/6.0), 0.5) * step(4.5, ax);
         float mka = step(av, 10.0) * ((1.0 - smoothstep(0.06, 0.09, abs(av - 0.25))) + (1.0 - smoothstep(0.06, 0.09, abs(av - 5.0))) * step(fract(wp.y / 9.0), 0.45));
@@ -1142,8 +1148,8 @@ groundMat.onBeforeCompile = (sh) => {
         // двор как на фото: светлая сухая грязь, тёмные сырые пятна, вытоптанные полосы, трава клочками
         float gpn = texture2D(tNoise, wp*0.031 + 0.13).g*0.7 + texture2D(tNoise, wp*0.11 + 0.71).b*0.3;
         float bare = 1.0 - smoothstep(0.52, 0.68, gpn);
-        vec3 m1 = texture2D(tYard, wp/3.0).rgb, m2 = texture2D(tYard, wp/7.7 + 0.41).rgb, mt = mix(m1, m2, 0.3);
-        vec3 mud = mix(vec3(dot(mt, vec3(0.33))), mt, 1.25) * 0.62 * (0.86 + 0.24*nC.r);                                                       // фото-текстура земли двора
+        vec3 m1 = texture2D(tYard, wp/3.0).rgb, m2 = texture2D(tYard2, wp/4.3 + 0.41).rgb, mt = mix(m1, m2, smoothstep(0.35, 0.65, texture2D(tNoise, wp*0.05 + 0.2).r));
+        vec3 mud = mix(vec3(dot(mt, vec3(0.33))), mt, 1.05) * vec3(1.05,1.0,0.9) * 0.64 * (0.86 + 0.24*nC.r);                                                       // фото-текстура земли двора
         float damp = smoothstep(0.42, 0.74, texture2D(tNoise, wp*0.045 + 0.77).g*0.65 + texture2D(tNoise, wp*0.16).r*0.35);
         float strk = smoothstep(0.58, 0.82, texture2D(tNoise, vec2(wp.x*0.33 + wp.y*0.05, wp.y*0.045) + 0.2).r);
         mud = mix(mud, mud*vec3(0.55,0.52,0.49), clamp(damp*0.55 + strk*0.25, 0.0, 0.7));
