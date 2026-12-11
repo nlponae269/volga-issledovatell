@@ -39,7 +39,9 @@ if (DVOR) {
     'Ты уже был здесь. Ты всегда здесь был.',
     'Выход есть. Подъезд, у которого дверь не заперта.',
     '<i>14:50 · 14:50 · 14:50 · 14:50 · 14:50</i>');
-  KEY_POS.dvory = [-187.5, 0, 100.5]; window.__game && (window.__game.home = { x: 36, z: 26, n: 'К дому 13' });
+  const homeRoute = !ALT && !FAR;
+  if (homeRoute) DV_LORE[9] = 'Один ключ — здесь, во дворе дома № 13.<br>Иди по бетонной дорожке от доски объявлений мимо навеса к домику с пёстрой крышей.';
+  KEY_POS.dvory = homeRoute ? [21.5, 0, -25.5] : [-187.5, 0, 100.5]; window.__game && (window.__game.home = { x: 36, z: 26, n: 'К дому 13' });
   const FINAL = dvLS('dream_final') === '1';
   SPAWN = { x: 8, z: 2, yaw: 0 };                       // спавн — во дворе дома № 13, лицом на север
   P.x = SPAWN.x; P.z = SPAWN.z; P.yaw = SPAWN.yaw; P.pitch = 0.04;
@@ -432,6 +434,109 @@ if (DVOR) {
   const item = (x, z, f) => DVI.push({ x, z, f });
   const SEC = (x, z, len, ry, fac, addr, fl = 9, dep = 13) => { const ns = Math.abs(Math.sin(ry)) > 0.5; bld(x, z, ns ? dep / 2 + 1.5 : len / 2 + 0.5, ns ? len / 2 + 0.5 : dep / 2 + 1.5); item(x, z, (K) => panel(K, x, z, len, dep, fl, ry, fac, addr)); };
   const E = -Math.PI / 2, Wd = Math.PI / 2, N = Math.PI, S = 0;   // куда смотрит фасад со входами
+  // Маршрут к дому № 13. Постройки и записки закреплены за своими чанками.
+  if (homeRoute) {
+    const stops = [
+      { x: 10, z: -6, label: 'Доска объявлений', guide: 'Прочитай записку на доске объявлений',
+        note: '«Буду в шесть. Запасной ключ у тёти Вали». Ты уже звонил в её дверь, а потом записал на обороте: «Никого нет».<br><br>На бетонной дорожке видны мокрые следы. Они ведут к навесу.' },
+      { x: 21, z: -15, label: 'Записка под навесом', guide: 'Иди по дорожке к навесу',
+        note: 'На штемпеле открытки — 14:50. На часах над лавкой столько же. Ты помнишь, как оставлял здесь портфель, пока бегал в домик на площадке. Крыша у него пёстрая.<br><br>Отсюда можно зайти на почту и узнать, кому адресована открытка.' },
+      { x: 21.5, z: -23.6, label: 'Записка у домика', guide: 'Найди домик с пёстрой крышей',
+        note: '«Когда уедем, спрячь здесь ключ от дачи. Чтобы знать, куда возвращаться». Это твой почерк.<br><br>Загляни под пёструю крышу. Ключ поможет открыть бабушкины ворота, когда найдёшь остальные ключи.' },
+    ];
+    let read = Number(dvLS('dvory_home_route')) & 7;
+    const goal = document.createElement('span');
+    goal.style.cssText = 'display:block;margin-top:6px;max-width:min(38vw,16rem);color:#fff2c8;font-size:12px;line-height:1.35';
+    $('hud')?.append(goal);
+    function refreshRoute() {
+      const haveKey = keysGot().includes('dvory');
+      const next = stops.find((stop, index) => !(read & (1 << index)));
+      goal.textContent = FINAL ? 'Вернись к своему подъезду дома № 13' : haveKey
+        ? 'Ключ двора найден. Остальные — в других мирах.'
+        : next?.guide || 'Возьми ключ под пёстрой крышей';
+    }
+    const routeSigns = [
+      signMat('ДОМ № 13', '#334852', '#f7eed6'),
+      signMat('ПОЧТА', '#334852', '#f7eed6'),
+      signMat('ПЛОЩАДКА', '#334852', '#f7eed6'),
+    ];
+    const cream = lin([.63, .60, .51]), steel = lin([.16, .26, .24]);
+    const pavement = [[8, 1], [10, -5], [21, -13], [21.5, -23.1]];
+    for (let i = 1; i < pavement.length; i++) {
+      const [x0, z0] = pavement[i - 1], [x1, z1] = pavement[i];
+      const length = Math.hypot(x1 - x0, z1 - z0), steps = Math.ceil(length / 1.15);
+      for (let j = 0; j < steps; j++) {
+        const t = (j + .5) / steps, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+        item(x, z, (K) => {
+          K.b.box(paverMat, x, .031, z, 1.55, .058, length / steps - .023, cream,
+            0, Math.atan2(x1 - x0, z1 - z0), 0);
+          K.take(x, z, .85);
+        });
+      }
+    }
+    stops.forEach(({ x, z, label, note }, index) => {
+      item(x, z, (K) => {
+        INTER.push({ x, z, r: 1.75, group: K.group, label: 'E — ' + label.toLowerCase(), act: () => {
+          read |= 1 << index;
+          dvLS('dvory_home_route', read);
+          refreshRoute();
+          showNote('<b>' + label + '</b><br><br>' + note);
+        } });
+      });
+    });
+    item(10, -7, (K) => {
+      const { b, group } = K;
+      b.push(10, 0, -7, 0);
+      b.box(M.paint, 0, 1.43, 0, 2.45, 1.22, .13, steel);
+      b.box(M.plank, 0, 1.40, .08, 2.27, .99, .035, cream);
+      b.box(M.metal, 0, 2.08, .08, 2.65, .075, .57, steel, -.12);
+      for (const x of [-1.04, 1.04]) b.box(M.metal, x, .46, 0, .095, .92, .11, steel);
+      for (let j = 0; j < 5; j++) b.box(M.paint, -.78 + .39 * j, 1.27, .103, .23, .29, .016, shade(.88 - .05 * j));
+      b.collide(0, 0, 1.23, .15); b.pop();
+      K.take(10, -7, 1.35);
+      signAt(group, routeSigns[0], 1.75, .37, 10, 1.77, -6.89, 0);
+    });
+    item(23, -15.4, (K) => {
+      const { b, group } = K;
+      b.push(23, 0, -15.4, 0);
+      b.box(paverMat, 0, .05, 0, 5.2, .10, 3.8, cream);
+      b.box(ROOFM || M.prof, 0, 2.52, -.08, 5.37, .095, 3.57, steel, -.10);
+      b.box(M.conc, 0, .55, -1.60, 4.65, 1.10, .20, cream);
+      b.box(M.plank, 0, .51, -1.23, 3.65, .075, .44, steel);
+      for (const x of [-2.27, 2.27]) for (const z of [-1.47, 1.40]) {
+        b.box(M.metal, x, 1.23, z, .115, 2.46, .115, steel);
+        b.collide(x, z, .10, .10);
+      }
+      b.collide(0, -1.60, 2.33, .10);
+      b.collide(0, -1.23, 1.83, .20);
+      b.box(M.metal, 1.8, 1.48, -.35, .39, .50, .17, lin([.19, .32, .44]));
+      b.box(M.paint, 1.8, 1.58, -.25, .26, .023, .017, shade(.18));
+      b.box(M.metal, 0, 2.37, 1.36, .07, .27, .08, steel);
+      b.cyl(M.metal, 0, 2.14, 1.33, .244, .244, .09, 24, steel, Math.PI / 2);
+      const clockFace = new THREE.Mesh(new THREE.CircleGeometry(.21, 28), new THREE.MeshBasicMaterial({ color: 0xe9e5cd }));
+      clockFace.position.copy(b.world(0, 2.14, 1.383)); group.add(clockFace);
+      for (const [angle, length] of [[85, .09], [300, .15]]) {
+        const a = angle * Math.PI / 180;
+        b.box(M.metal, Math.sin(a) * length / 2, 2.14 + Math.cos(a) * length / 2, 1.395,
+          .014, length, .02, shade(.16), 0, 0, -a);
+      }
+      b.pop();
+      K.take(23, -15.4, 3.0);
+      signAt(group, routeSigns[1], 1.37, .28, 24.7, 2.27, -13.91, 0);
+      INTER.push({ x: 24.8, z: -14.1, r: 1.55, group, label: 'E — зайти на почту',
+        act: () => goWorld('pochta', 'На почте ждёт недоставленная открытка.') });
+    });
+    item(23.8, -24.3, (K) => {
+      const { b, group } = K;
+      b.box(M.metal, 23.8, .76, -24.3, .075, 1.52, .075, steel);
+      b.collide(23.8, -24.3, .07, .07);
+      signAt(group, routeSigns[2], 1.44, .29, 23.8, 1.37, -24.25, 0);
+      K.take(23.8, -24.3, .7);
+    });
+    const beforeKey = addKey;
+    addKey = function () { beforeKey(); refreshRoute(); };
+    refreshRoute();
+  }
   // --- район А: двор дома № 13 ---
   const A13 = { st: 'Героев Тулы', n: 13 };
   [-102.75, -62.25, -21.75].forEach((z) => SEC(46, z, 40.5, E, FAC[0], A13)); SEC(46, 18.75, 40.5, E, FAC[0], true);           // восточный дом — твой (вход с запада, во двор)
@@ -444,11 +549,12 @@ if (DVOR) {
   item(-80, 37, (K) => { const { b } = K; b.push(-80, 0, 37, 0); profFence(b, -30, 30, 0, 0); b.collide(-16.5, 0, 13.5, 0.1); b.collide(16.5, 0, 13.5, 0.1); b.pop();
     for (const sx of [-110, -50]) { b.push(sx, 0, 37, Math.PI / 2); profFence(b, -75, 0, 0, 0); b.collide(-37.5, 0, 37.5, 0.1); b.pop(); } });
   bld(-58, 24, 10, 6); item(-58, 24, (K) => pavilion(K, -58, 24, N, 'p', true));
-  item(8, -60, (K) => playground(K, 0, -60, false)); item(20, -28, (K) => playground(K, 20, -28, false)); bld(0, -60, 8, 8); bld(20, -28, 8, 8);
+  item(8, -60, (K) => playground(K, 0, -60, false)); item(20, -28, (K) => playground(K, 20, -28, homeRoute)); bld(0, -60, 8, 8); bld(20, -28, 8, 8);
   item(-8, -6, (K) => { volga(K, -8, -6, 0.35); fallenPole(K, -1, -14, -0.6); }); bld(-8, -6, 3, 3); bld(-1, -14, 3.5, 1.5);
   item(30, 4, (K) => trashSite(K, 30, 4, 0)); bld(30, 4, 3, 1.5);
   item(96, -20, (K) => busStop(K, 96, -20, Wd, 'ул. Героев Тулы')); bld(96, -20, 3, 3);
-  item(12, -4, (K) => addCard(K, 12, -4, 'cdHome'));
+  if (homeRoute) item(9.3, -4.7, (K) => addCard(K, 9.3, -4.7, 'cdHome'));
+  else item(12, -4, (K) => addCard(K, 12, -4, 'cdHome'));
   for (const x of [-28, -22, -16]) item(x, 6.4, (K) => parked(K, x, 6.4, 0));
   for (let x = -26; x <= 26; x += 3.4) for (const z of [-118.5, -99.5]) if (ihash(x * 10, z, 4) < 0.55) item(x, z, (K) => parked(K, x, z, Math.PI / 2));
   for (let z = -84; z <= 24; z += 6) if (ihash(z, 3, 5) < 0.45) item(68.2, z, (K) => parked(K, 68.2, z, Math.PI / 2));
