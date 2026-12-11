@@ -26,8 +26,8 @@ if (touchMode) byId('instructions').textContent = 'Кнопки со стрел�
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x899490);
-scene.fog = new THREE.Fog(0x899490, 10, 23);
-const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, .045, 30);
+scene.fog = new THREE.Fog(0x899490, 12, 72);
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, .045, 90);
 camera.position.set(0, 1.62, 3.7);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
@@ -52,7 +52,10 @@ scene.add(hemi);
 const lamp = new THREE.PointLight(0xffddb4, 33, 11, 2);
 lamp.position.set(-.1, 2.90, -1.65);
 scene.add(lamp);
-const windowLight = new THREE.PointLight(0xc2e6ff, 30, 11, 2);
+const daylight = new THREE.DirectionalLight(0xcddcda, .62);
+daylight.position.set(12, 26, -8);
+scene.add(daylight);
+const windowLight = new THREE.PointLight(0xc2e6ff, 19, 9, 2);
 windowLight.position.set(3.66, 2.1, -.4);
 scene.add(windowLight);
 
@@ -250,6 +253,32 @@ function batchRoom(room) {
   }
 }
 
+async function loadSurface(url) {
+  const map = await new THREE.TextureLoader().loadAsync(url);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.flipY = false; // Match the UV convention of the Blender glTF export.
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return map;
+}
+
+function applySurfaces(room, ceramic, panelAtlas, timber) {
+  room.traverse((object) => {
+    if (!object.isMesh) return;
+    const material = object.material;
+    if (material.name === 'Post office ceramic') {
+      material.map = ceramic;
+      material.color.set(0xffffff);
+    } else if (material.name === 'Dvory panel atlas') {
+      material.map = panelAtlas;
+      material.color.set(0xffffff);
+    } else if (material.name.startsWith('Дерево ')) {
+      material.map = timber;
+      material.color.lerp(new THREE.Color(0xb28152), .27);
+    }
+  });
+}
+
 function populate(room) {
   batchRoom(room);
   scene.add(room);
@@ -310,7 +339,13 @@ async function start() {
     renderer.toneMappingExposure = 1.22;
     sceneHost.append(renderer.domElement);
     resize();
-    const gltf = await new GLTFLoader().loadAsync('res/pochta.glb');
+    const [gltf, ceramic, panelAtlas, timber] = await Promise.all([
+      new GLTFLoader().loadAsync('res/pochta.glb?v=facades'),
+      loadSurface('res/pochta-ceramic.webp'),
+      loadSurface('res/tex/ai/panel_atlas.jpg'),
+      loadSurface('res/tex/ai/dv2_plank.jpg'),
+    ]);
+    applySurfaces(gltf.scene, ceramic, panelAtlas, timber);
     populate(gltf.scene);
     window.addEventListener('resize', resize);
     animate();

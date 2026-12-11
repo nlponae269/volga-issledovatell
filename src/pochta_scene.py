@@ -1,17 +1,18 @@
-"""Build the post office with Blender. Run: blender -b -t 2 -P src/pochta_scene.py"""
+"""Build the post office with Blender. Run from the repository root with Blender 4.x."""
 from pathlib import Path
+import json
 import math
 import random
+import subprocess
 
 import bpy
-from mathutils import Vector
+from mathutils import Euler, Matrix
 
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
 rng = random.Random(1450)
-output = Path(bpy.path.abspath("//res/pochta.glb")).resolve()
-if not bpy.data.filepath:
-    output = Path.cwd() / "res" / "pochta.glb"
+root = Path(__file__).resolve().parents[1]
+output = root / "res" / "pochta.glb"
 output.parent.mkdir(parents=True, exist_ok=True)
 
 def material(name, color, roughness=.8, metallic=0):
@@ -26,7 +27,7 @@ def material(name, color, roughness=.8, metallic=0):
 
 cream = material("Осенняя штукатурка", (.35, .39, .32))
 grout = material("Швы", (.11, .16, .14))
-tiles = [material(f"Зелёный кафель {i}", (.12+i*.018, .22+i*.021, .18+i*.016), .35) for i in range(5)]
+tiles = material("Post office ceramic", (.24, .38, .32), .48)
 floor = [material(f"Линолеум {i}", (.16+i*.016, .132+i*.011, .10+i*.009), .47) for i in range(5)]
 boards = [material(f"Дерево {i}", (.14+i*.035, .078+i*.017, .042+i*.008), .68) for i in range(4)]
 red = material("Бордовая обивка", (.24, .047, .035))
@@ -36,7 +37,7 @@ paper = material("Кремовая бумага", (.65, .56, .39))
 green = material("Зелёный картон", (.13, .22, .145))
 yellow = material("Лампа", (.8, .57, .25))
 win = material("Рамы", (.32, .36, .34))
-concrete = [material(f"Панель {i}", (.20+i*.025, .25+i*.025, .26+i*.026)) for i in range(3)]
+atlas_mat = material("Dvory panel atlas", (.57, .54, .49), .9)
 
 # The scene uses game coordinates. Blender Z is the vertical axis.
 def game_point(x, y, z):
@@ -83,19 +84,24 @@ for x, length, center in [(-4.05, 10, 0), (4.05, 3, -3.5), (4.05, 3.6, 3.2)]:
     box("Стена", (x, 1.63, center), (.19, 3.3, length), cream)
 box("Стена под окном", (4.05, .49, -.30), (.19, 1, 3.4), grout)
 box("Стена над окном", (4.05, 2.98, -.30), (.19, .62, 3.4), cream)
+def tile_band(name, pos, size, along_x):
+    obj = box(name, pos, size, tiles)
+    obj.data = obj.data.copy()
+    # Repeat the ImageGen sheet every four glazed tiles, at 36 cm per tile.
+    layer = obj.data.uv_layers.active
+    for loop in obj.data.loops:
+        vertex = obj.data.vertices[loop.vertex_index].co
+        horizontal = pos[0] + vertex.x * size[0] if along_x else pos[2] - vertex.y * size[2]
+        vertical = pos[1] + vertex.z * size[1] - .12
+        layer.data[loop.index].uv = (horizontal / 1.44, vertical / 1.44)
+
 for z in (-5.03, 5.03):
     box("Торцевая стена", (0, 1.64, z), (8.2, 3.3, .18), cream)
+    inner_z = z - math.copysign(.102, z)
+    tile_band("Кафель", (0, .66, inner_z), (8.07, 1.08, .036), True)
     box("Цоколь", (0, .07, z - math.copysign(.13,z)), (8.1,.14,.08), black)
-    for i in range(20):
-        for row in range(3):
-            box("Кафель", (-3.8+i*.4,.26+row*.36,z-math.copysign(.102,z)), (.392,.348,.036), rng.choice(tiles))
-for x in (-3.94,3.94):
-    for i in range(25):
-        z=-4.8+i*.4
-        for row in range(3):
-            y=.26+row*.36
-            if x < 0 or y < 1:
-                box("Кафель", (x,y,z), (.04,.348,.392), rng.choice(tiles))
+tile_band("Кафель", (-3.94, .66, 0), (.04, 1.08, 10), False)
+tile_band("Кафель под окном", (3.94, .53, 0), (.04, .82, 10), False)
 
 # Window, sill, and real geometry outside the opening.
 box("Подоконник", (3.99,.98,-.3), (.54,.10,3.55), win)
@@ -103,13 +109,58 @@ for z in (-2,-.3,1.4):
     box("Оконная рама", (4.02,1.86,z), (.19,1.72,.09), win)
 for y in (1.04,2.25,2.69):
     box("Оконная рама", (4.02,y,-.3), (.19,.075,3.42), win)
-box("Двор", (10,-.27,-.8), (17,.22,31), grout)
-for z in (-6.6,-2.0,2.75,7.3):
-    box("Панельный дом", (10.4,2.35,z), (2.1,5.2,4.38), rng.choice(concrete))
-    for y in (.63,1.65,2.67,3.69,4.66):
-        for offset in (-1.45,-.48,.48,1.45):
-            box("Окно дома", (9.32,y,z+offset), (.05,.47,.54), black)
-            box("Переплёт", (9.29,y,z+offset), (.05,.49,.032), win)
+asphalt = material("Мокрый асфальт", (.085, .098, .093), .27)
+grass = material("Мокрая трава", (.105, .135, .089))
+box("Двор", (29, -.23, 0), (50, .26, 105), grass)
+box("Проезд", (13.7, -.083, 0), (5.9, .044, 75), asphalt)
+box("Тротуар", (9.5, -.047, 0), (2.28, .10, 75), win)
+for z in range(-32, 33):
+    box("Бордюр", (10.62, .002, z), (.16, .15, .965), grout)
+
+# Import the 9-floor shells and detail geometry produced by Dvory's panel().
+panel_data = json.loads(subprocess.check_output(
+    ["node", str(root / "src" / "export_pochta_panels.mjs")], cwd=root))
+facade_materials = {}
+
+def panel_material(item):
+    rgb = tuple(round(v, 3) for v in item.get("color", (.36, .34, .31)))
+    key = (item["material"], rgb)
+    if key not in facade_materials:
+        facade_materials[key] = material(f"Dvory {len(facade_materials)}", rgb, .78)
+    return facade_materials[key]
+
+# Convert a right-handed Three.js y-up rotation into Blender's z-up basis.
+basis = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
+for item in panel_data["meshes"]:
+    mat = panel_material(item)
+    if item["type"] == "box":
+        box("Панелька из Дворов", item["at"], item["size"], mat, math.degrees(item["rotation"]))
+    else:
+        rx, rz = item["rx"], item["rz"]
+        top, bottom, height = item["size"]
+        bpy.ops.mesh.primitive_cone_add(vertices=item["sides"], radius1=bottom,
+            radius2=top, depth=height, location=game_point(*item["at"]))
+        obj = bpy.context.object
+        obj.name = "Труба панельки"
+        obj.data.materials.append(mat)
+        tilt = Euler((rx, 0, rz), "XYZ").to_matrix()
+        heading = Matrix.Rotation(item["rotation"], 3, "Y")
+        obj.rotation_euler = (basis @ heading @ tilt @ basis.transposed()).to_euler()
+
+for face in panel_data["facades"]:
+    w, h = face["size"]
+    vertices = [(-w/2, 0, h/2), (w/2, 0, h/2), (-w/2, 0, -h/2), (w/2, 0, -h/2)]
+    mesh = bpy.data.meshes.new("Фасад из Дворов")
+    mesh.from_pydata(vertices, [], [(0, 2, 1), (2, 3, 1)])
+    mesh.materials.append(atlas_mat)
+    uv = mesh.uv_layers.new()
+    for loop in mesh.loops:
+        u, v = face["uv"][loop.vertex_index*2:loop.vertex_index*2+2]
+        uv.data[loop.index].uv = (u / 36, (v - 1.6) / 11.2)
+    obj = bpy.data.objects.new("Фасад из Дворов", mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.location = game_point(*face["at"])
+    obj.rotation_euler.z = face["yaw"]
 
 # Sorting cabinet, worktables, chair, and mail.
 box("Корпус сортировочной", (-.25,1.35,-4.59), (4.0,2.66,.25), boards[0])
