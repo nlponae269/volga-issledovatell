@@ -46,6 +46,8 @@ html,body{height:100%;overflow:hidden;background:#07070a;color:var(--ink);font-f
 /* лента миров */
 #strip{display:flex;gap:10px;overflow-x:auto;overflow-y:visible;scroll-snap-type:x proximity;padding:18px 14px 8px;margin:0 -14px;scroll-padding:0 14px;scrollbar-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch}
 #strip::-webkit-scrollbar{display:none}
+#strip button{padding:0;border:0;background:none;color:inherit;text-align:left}
+#ui button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .t{position:relative;flex:0 0 auto;width:clamp(104px,15vw,168px);aspect-ratio:16/10;border-radius:12px;scroll-snap-align:center;cursor:pointer;
   transform:translate3d(0,0,0) scale(1);transition:transform .45s var(--spring),opacity .4s;opacity:.62;animation:tin .8s var(--ease) both}
 @keyframes tin{from{opacity:0;transform:translate3d(0,30px,0)}}
@@ -118,7 +120,7 @@ body.shake .bgl.on{animation:kb 28s ease-in-out infinite alternate,sh .35s steps
 <div id="ui">
   <header id="top"><div class="logo">ТИШИНА<span>ОДИН СОН</span></div><div class="prog"><div class="bar"><i id="pbar"></i></div><span id="ptxt"></span></div><button id="far"></button><button id="gfx" class="pill"></button></header>
   <section id="hero"><div id="hnum"></div><div id="htag"></div><h1 id="hname"></h1><p id="hdesc"></p><div id="hstat"></div><button id="go">ВОЙТИ <b>→</b></button></section>
-  <nav id="strip"></nav><div id="hint">← → выбрать · Enter — войти</div>
+  <nav id="strip" aria-label="Миры"></nav><div id="hint">← → выбрать · Tab — кнопки · Enter — подтвердить</div>
 </div>
 <div id="big"></div><div id="cover"></div>
 <script>// Фоновая музыка для всех миров: оригинал / slowed + reverb / выкл. Файлы лежат в music/ (только в APK).
@@ -194,15 +196,30 @@ const pal = (id) => PAL[id] || ['#d9b45a', '#5a7ad9'], $ = (id) => document.getE
 const MAIN = ['dvory', 'podezd', 'alt']; WORLDS.sort((a, b) => (MAIN.includes(b.id) ? 1 : 0) - (MAIN.includes(a.id) ? 1 : 0) || MAIN.indexOf(a.id) - MAIN.indexOf(b.id));
 const strip = $('strip'), N = WORLDS.length, TILES = [];
 // лента
-WORLDS.forEach((w, i) => { const [a1, a2] = pal(w.id), t = document.createElement('div'); t.className = 't'; t.style.setProperty('--b1', a1); t.style.setProperty('--b2', a2); t.style.animationDelay = (0.25 + i * 0.04) + 's';
-  t.innerHTML = `<div class="im" style="background-image:url(${IMG[w.id] || ''})"></div><span class="ix">${String(i + 1).padStart(2, '0')}</span><span class="nm">${w.name}</span>`;
+WORLDS.forEach((w, i) => { const [a1, a2] = pal(w.id), t = document.createElement('button'); t.type = 'button'; t.className = 't'; t.style.setProperty('--b1', a1); t.style.setProperty('--b2', a2); t.style.animationDelay = (0.25 + i * 0.04) + 's';
+  t.innerHTML = `<span class="im" style="background-image:url(${IMG[w.id] || ''})"></span><span class="ix" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><span class="nm">${w.name}</span>`;
   if (!MAIN.includes(w.id)) t.classList.add('more');
   t.onclick = () => { if (sel === i) enter(i); else select(i, true); }; strip.appendChild(t); TILES.push(t); });
-{ const tm = document.createElement('div'); tm.className = 't tm'; tm.innerHTML = `<div class="im"></div><span class="nm">ЕЩЁ МИРЫ</span><span class="ix">+${N - MAIN.length}</span>`;
-  tm.onclick = () => { document.body.classList.toggle('more'); tm.querySelector('.nm').textContent = document.body.classList.contains('more') ? 'СВЕРНУТЬ' : 'ЕЩЁ МИРЫ'; if (!document.body.classList.contains('more') && !MAIN.includes(WORLDS[sel].id)) select(0, true); };
+{ const tm = document.createElement('button'); tm.type = 'button'; tm.className = 't tm'; tm.innerHTML = `<span class="im"></span><span class="nm">ЕЩЁ МИРЫ</span><span class="ix" aria-hidden="true">+${N - MAIN.length}</span>`;
   strip.insertBefore(tm, TILES[MAIN.length]); }
+const moreButton = strip.querySelector('.tm');
+function showMoreWorlds(expanded) {
+  document.body.classList.toggle('more', expanded);
+  moreButton.setAttribute('aria-expanded', String(expanded));
+  moreButton.querySelector('.nm').textContent = expanded ? 'СВЕРНУТЬ' : 'ЕЩЁ МИРЫ';
+}
+moreButton.onclick = () => {
+  const expanded = !document.body.classList.contains('more');
+  showMoreWorlds(expanded);
+  if (!expanded && !MAIN.includes(WORLDS[sel].id)) select(0, true);
+};
 const vis = () => TILES.map((t, i) => i).filter((i) => document.body.classList.contains('more') || MAIN.includes(WORLDS[i].id));
-function step(d) { const V = vis(), k = V.indexOf(sel); select(V[(k + d + V.length) % V.length], true); }
+function step(direction, focusedTile) {
+  const visible = vis();
+  const current = visible.indexOf(focusedTile < 0 ? sel : focusedTile);
+  select(visible[(current + direction + visible.length) % visible.length], true);
+  if (focusedTile >= 0) TILES[sel].focus({ preventScroll: true });
+}
 // прогресс ключей, Far Lands
 function keysN() { let k = []; try { k = JSON.parse(ls('dream_keys') || '[]'); } catch (e) {} return KEYW.filter((w) => k.includes(w)).length; }
 function refreshTop() { const n = keysN(), done = ls('dream_done'); let ac = ''; try { const s = JSON.parse(ls('ach_state') || '{}'); const c = Object.keys(s.ach || {}).length; if (c) ac = ` · ДНЕВНИК ${c} / ${s.total || 31}`; } catch (e) {} $('ptxt').textContent = (done ? 'СОН ПРОЙДЕН' : `КЛЮЧИ ${n} / ${KEYW.length}`) + ac; requestAnimationFrame(() => ($('pbar').style.transform = `scaleX(${done ? 1 : n / KEYW.length})`)); }
@@ -212,10 +229,14 @@ gfx.onclick = () => { try { localStorage.setItem('gfx', (ls('gfx') || 'ultra') =
 far.onclick = () => { try { localStorage.setItem('farlands', ls('farlands') === '1' ? '0' : '1'); } catch (e) {} farTxt(); }; farTxt(); refreshTop();
 // выбор мира
 let sel = Math.max(0, WORLDS.findIndex((w) => w.id === ls('menu_last'))), flip = false;
-if (!MAIN.includes(WORLDS[sel].id)) { document.body.classList.add('more'); const tm = strip.querySelector('.tm .nm'); if (tm) tm.textContent = 'СВЕРНУТЬ'; }
+showMoreWorlds(!MAIN.includes(WORLDS[sel].id));
 function select(i, scroll) {
   sel = (i + N) % N; const w = WORLDS[sel], [a1, a2] = pal(w.id);
-  TILES.forEach((t, k) => t.classList.toggle('sel', k === sel));
+  TILES.forEach((tile, index) => {
+    tile.classList.toggle('sel', index === sel);
+    if (index === sel) tile.setAttribute('aria-current', 'true');
+    else tile.removeAttribute('aria-current');
+  });
   root.style.setProperty('--a1', a1); root.style.setProperty('--a2', a2);
   const A = flip ? $('bgA') : $('bgB'), B = flip ? $('bgB') : $('bgA'), TA = flip ? $('tA') : $('tB'), TB = flip ? $('tB') : $('tA'); flip = !flip;
   A.style.backgroundImage = `url(${BLUR[w.id] || IMG[w.id] || ''})`; A.classList.add('on'); B.classList.remove('on');
@@ -227,7 +248,23 @@ function select(i, scroll) {
 function enter(i) { const w = WORLDS[i]; if (document.body.classList.contains('go')) return; try { localStorage.setItem('menu_last', w.id); } catch (e) {}
   $('big').textContent = w.name; document.body.classList.add('go'); setTimeout(() => { location.href = w.url; }, 1150); }
 $('go').onclick = () => enter(sel);
-addEventListener('keydown', (e) => { if (e.code === 'ArrowRight' || e.code === 'ArrowDown') step(1); else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') step(-1); else if (e.code === 'Enter' || e.code === 'Space') enter(sel); });
+addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const focusedTile = TILES.indexOf(e.target);
+  const onButton = e.target instanceof Element && e.target.closest('button');
+  if (onButton && focusedTile < 0) return;
+
+  if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
+    e.preventDefault();
+    step(1, focusedTile);
+  } else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
+    e.preventDefault();
+    step(-1, focusedTile);
+  } else if (!onButton && (e.code === 'Enter' || e.code === 'Space')) {
+    e.preventDefault();
+    enter(sel);
+  }
+});
 strip.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 if (matchMedia('(pointer:coarse)').matches) $('hint').textContent = 'листай миры · нажми ещё раз, чтобы войти';
 select(sel, true);
