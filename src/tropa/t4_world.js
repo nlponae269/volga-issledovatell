@@ -94,7 +94,8 @@ groundMat.onBeforeCompile = (sh) => {
         float road = 1.0 - smoothstep(3.95, 4.05, rd);
         float curb = (1.0 - smoothstep(4.0, 4.3, rd)) * (1.0 - road);
         float walk = (1.0 - smoothstep(6.3, 6.6, rd + nB.r*0.4)) * (1.0 - road) * (1.0 - curb);
-        vec3 as = texture2D(tAsph, wp/6.5).rgb * mix(0.62, 0.82, nB.g);                                   // мокрый асфальт (фото-текстура)
+        float asphaltExposure = ${WORLD === 'dvory' && !FAR ? '6.0' : '1.0'};
+        vec3 as = texture2D(tAsph, wp/6.5).rgb * (asphaltExposure * mix(0.62, 0.82, nB.g));                                   // мокрый асфальт (фото-текстура)
         float mkx = (1.0 - smoothstep(0.06, 0.09, ax)) * step(fract(wp.y/6.0), 0.5) * step(4.5, az);
         float mkz = (1.0 - smoothstep(0.06, 0.09, az)) * step(fract(wp.x/6.0), 0.5) * step(4.5, ax);
         float mka = step(av, 10.0) * ((1.0 - smoothstep(0.06, 0.09, abs(av - 0.25))) + (1.0 - smoothstep(0.06, 0.09, abs(av - 5.0))) * step(fract(wp.y / 9.0), 0.45));
@@ -104,7 +105,7 @@ groundMat.onBeforeCompile = (sh) => {
         vec2 pf = fract(wp / pcs); vec2 pa = vec2(fract(phs * 7.1), fract(phs * 3.7)) * 0.35, pb2 = pa + 0.45 + vec2(fract(phs * 5.3), fract(phs * 9.1)) * 0.2;
         float pIn = step(0.72, phs) * step(pa.x, pf.x) * step(pf.x, pb2.x) * step(pa.y, pf.y) * step(pf.y, pb2.y);
         float pEd = pIn * (1.0 - step(0.03, min(min(pf.x - pa.x, pb2.x - pf.x) * pcs.x, min(pf.y - pa.y, pb2.y - pf.y) * pcs.y)));
-        as = mix(as, texture2D(tAsph, wp/2.4 + 0.5).rgb * 0.42, pIn * 0.85); as *= 1.0 - pEd * 0.35;
+        as = mix(as, texture2D(tAsph, wp/2.4 + 0.5).rgb * (asphaltExposure * 0.42), pIn * 0.85); as *= 1.0 - pEd * 0.35;
         // трещины: тонкие ломаные линии по изолиниям шума, гуще у краёв дороги
         float ck1 = abs(texture2D(tNoise, wp*0.09 + 0.17).r - 0.5), ck2 = abs(texture2D(tNoise, wp*0.23 + 0.61).g - 0.5);
         float crk = (1.0 - smoothstep(0.0, 0.012, ck1)) * smoothstep(0.45, 0.7, texture2D(tNoise, wp*0.035).b + smoothstep(2.5, 4.0, rd)*0.3) + (1.0 - smoothstep(0.0, 0.008, ck2)) * smoothstep(0.55, 0.75, texture2D(tNoise, wp*0.05 + 0.3).r) * 0.7;

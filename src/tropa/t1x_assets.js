@@ -62,7 +62,11 @@ if (PBR_ON) {
     TX.asph = pbrT('tex/ai/dv_asph.jpg', true); TX.walk = pbrT('tex/ai/dv_walk.jpg', true);
     M.conc.map = pbrT('tex/ai/dv_conc.jpg', true, 1 / 2.5); M.conc.needsUpdate = true;
     // v2 (Higgsfield, ноябрь 2026): фото-сканы двора — земля, асфальт, тротуар, трава, бетон, кирпич, доски, шифер, краска, металл
-    TX.yard = pbrT('tex/ai/dv2_yard.jpg', true); TX.yard2 = pbrT('tex/ai/dv2_yard2.jpg', true); TX.asph = pbrT('tex/ai/dv2_asph.jpg', true); TX.walk = pbrT('tex/ai/dv2_walk.jpg', true);
+    TX.yard = pbrT('tex/ai/dv2_yard.jpg', true); TX.yard2 = pbrT('tex/ai/dv2_yard2.jpg', true);
+    // Материалы обычных «Дворов» после дождя.
+    const wetCourtyard = WORLD === 'dvory' && !FAR;
+    TX.asph = pbrT(wetCourtyard ? 'tex/ai/dv_wet_asphalt.webp' : 'tex/ai/dv2_asph.jpg', true);
+    TX.walk = pbrT(wetCourtyard ? 'tex/ai/dv_wet_concrete.webp' : 'tex/ai/dv2_walk.jpg', true);
     TX.sand = pbrT('tex/ai/dv2_dirt.jpg', true); TX.grass = pbrT('tex/ai/dv2_grass.jpg', true);
     const v2 = (m, f, sx, sy, ns, keepCol) => { m.map = pbrT(`tex/ai/${f}.jpg`, true, 1 / sx, 1 / sy); m.normalMap = pbrT(`tex/ai/${f}_n.jpg`, false, 1 / sx, 1 / sy); m.normalScale = new THREE.Vector2(ns, ns); if (!keepCol) m.color.setRGB(1, 1, 1); m.needsUpdate = true; };
     v2(M.conc, 'dv2_conc', 2.5, 2.5, 1.0, true); v2(M.brick, 'dv2_brick', 1.45, 1.25, 0.9); v2(M.plank, 'dv2_plank', 1.1, 1.1, 1.0); v2(M.slate, 'dv2_slate', 1.8, 1.8, 1.2);
