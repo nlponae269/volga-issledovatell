@@ -116,6 +116,7 @@ body.go .scene.on{transform:scale(1.13)}
 const IMG = /*THUMBS*/{}, BLUR = /*BLUR*/{};
 const its = (w, ic) => () => { const n = +ls(w + '_items') || 0; return n ? `${ic} ${n}` : ''; };
 const WORLDS = [
+  { id: 'pochta', name: 'ПОСЛЕДНЕЕ ПИСЬМО', tag: 'Основная история', desc: 'В пустой почте осталась одна открытка. На штемпеле 14:50, на конверте твой адрес.', image: 'res/pochta.webp', stat: () => ls('pochta_done') === '1' ? 'Письмо прочитано' : '' },
   { id: 'dvory', name: 'ДВОРЫ', tag: 'Основная история', desc: 'Волгоград, улица Героев Тулы, 13. Ты вернулся из школы, но ключа нет, а домофон молчит. Дождь уже прошёл, и на часах всё ещё 14:50.', stat: () => { const c = Math.min(12, +ls('dvory_cards') || 0), m = +ls('dvory_mand') || 0; return (c ? `✉ ${c}/12 ` : '') + (m ? `🌰 ${m}` : ''); } },
   { id: 'alt', name: 'ALTERNATIVE', tag: 'Аномальный мир', desc: 'Двор залит красным светом. Часы идут назад, дома висят в воздухе, а безликие двигаются, когда ты отводишь взгляд.', stat: () => '' },
   { id: 'tishina', name: 'ТИШИНА', desc: 'Волга, осень, костёр. Горы, лес, брошенные деревни. 10 записок.', stat: () => '' },
@@ -149,14 +150,14 @@ const PAL = { realgorod: ['#7ab0ff', '#ff7a59'], tramvay: ['#ffb030', '#d8281e']
   pole: ['#f8c840', '#4aa0f0'], elektrichka: ['#4ae070', '#4ab0e0'], stroyka: ['#ff8a20', '#8a9aa8'] };
 const pal = (id) => PAL[id] || ['#d9b45a', '#5a7ad9'], $ = (id) => document.getElementById(id), root = document.documentElement;
 // главные миры — Дворы и Подъезд; остальные спрятаны в «Ещё миры»
-const MAIN = ['dvory', 'podezd', 'alt']; WORLDS.sort((a, b) => (MAIN.includes(b.id) ? 1 : 0) - (MAIN.includes(a.id) ? 1 : 0) || MAIN.indexOf(a.id) - MAIN.indexOf(b.id));
+const MAIN = ['dvory', 'podezd', 'alt', 'pochta']; WORLDS.sort((a, b) => (MAIN.includes(b.id) ? 1 : 0) - (MAIN.includes(a.id) ? 1 : 0) || MAIN.indexOf(a.id) - MAIN.indexOf(b.id));
 const strip = $('strip'), N = WORLDS.length, TILES = [];
 // лента
 WORLDS.forEach((w, i) => {
   const t = document.createElement('button');
   t.type = 'button';
   t.className = 't';
-  t.innerHTML = `<span class="im" style="background-image:url(${IMG[w.id] || ''})"></span><span class="nm">${w.name}</span>`;
+  t.innerHTML = `<span class="im" style="background-image:url(${w.image || IMG[w.id] || ''})"></span><span class="nm">${w.name}</span>`;
   if (!MAIN.includes(w.id)) t.classList.add('more');
   t.onclick = () => { if (sel === i) enter(i); else select(i, true); }; strip.appendChild(t); TILES.push(t); });
 { const tm = document.createElement('button'); tm.type = 'button'; tm.className = 't tm'; tm.innerHTML = `<span class="im" aria-hidden="true"></span><span class="nm">Ещё миры</span>`;
@@ -201,7 +202,7 @@ function select(i, scroll) {
   });
   root.style.setProperty('--a1', a1); root.style.setProperty('--a2', a2);
   const nextScene = activeScene === $('bgA') ? $('bgB') : $('bgA');
-  nextScene.style.backgroundImage = `url(${IMG[w.id] || BLUR[w.id] || ''})`;
+  nextScene.style.backgroundImage = `url(${w.image || IMG[w.id] || BLUR[w.id] || ''})`;
   activeScene.classList.remove('on');
   nextScene.classList.add('on');
   activeScene = nextScene;

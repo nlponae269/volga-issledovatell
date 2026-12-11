@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Последнее письмо — Тишина</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;color:#f8ecd8;background:#111713;font:16px/1.5 system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,#12161042 5%,#11171391 43%,#111713 100%),url("res/pochta.webp") center/cover}
+main{width:min(100%,760px);margin:auto;padding:20px 20px 42px}
+a{color:#ffdc9e;text-underline-offset:.2em}
+header{margin:min(20vh,150px) 0 22px}
+header p{max-width:52ch;margin:.5em 0 0}
+h1{margin:0;font:800 clamp(40px,8vw,80px)/1 system-ui,sans-serif;letter-spacing:-.07em}
+h2{font-size:20px;margin:0 0 10px}
+section{padding:18px;border:1px solid #e4d4b852;background:#141914ee;margin:0 0 12px}
+.clues{display:flex;flex-wrap:wrap;gap:8px}
+button,input{font:inherit;min-height:44px;border:1px solid #aeb9a480;background:#2c352d;color:inherit;padding:8px 12px}
+button{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#ffdc9e;color:#17140d}
+:focus-visible{outline:2px solid #ffdc9e;outline-offset:3px}
+#note,#status{margin:12px 0 0;min-height:1.5em}
+#code{width:7ch}
+form{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#ending{animation:appear .6s ease both}
+@keyframes appear{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#ending{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<a href="index.html">← К мирам</a>
+<header><h1>Последнее письмо</h1><p id="intro"></p></header>
+<section aria-labelledby="room-title">
+  <h2 id="room-title">Сортировочная</h2>
+  <div class="clues" id="clues"></div>
+  <p id="note" role="status">Осмотри комнату. Что осталось после последней доставки?</p>
+</section>
+<section id="lock" aria-labelledby="lock-title">
+  <h2 id="lock-title">Ящик с недоставленной почтой</h2>
+  <form id="unlock">
+    <label for="code">Номер квартиры</label>
+    <input id="code" inputmode="numeric" pattern="[0-9]{2}" title="Две цифры" maxlength="2" required>
+    <button type="submit">Открыть ящик</button>
+  </form>
+  <p id="status" role="status">На замке две цифры.</p>
+</section>
+<section id="ending" aria-labelledby="letter-title" hidden>
+  <h2 id="letter-title" tabindex="-1">Открытка</h2>
+  <p id="letter"></p>
+  <a href="index.html">Вернуться к мирам</a>
+</section>
+</main>
+<script>
+const story = {
+  "intro": "В почтовом отделении осталась одна недоставленная открытка. На штемпеле — 14:50, на конверте — твой адрес.",
+  "clues": [
+    [
+      "Журнал доставки",
+      "Последняя доставленная открытка прошла через ячейку 13. Следующая осталась в сортировочной."
+    ],
+    [
+      "Конверт",
+      "На конверте написано «Героев Тулы, 13». Ниже карандашом выведено «квартира 47»."
+    ],
+    [
+      "Часы",
+      "Стрелки остановились в 14:50. Под стеклом застряла записка: «Если часы встали, ищи письмо по адресу»."
+    ]
+  ],
+  "ending": "«Я оставила тебе свет в прихожей. Если будешь возвращаться поздно, просто постучи. Мама». Ты забираешь открытку. За окном капля наконец срывается с карниза."
+};
+const byId = (id) => document.getElementById(id);
+byId('intro').textContent = story.intro;
+byId('letter').textContent = story.ending;
+const clueButtons = story.clues.map(([name, text]) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = name;
+  button.setAttribute('aria-pressed', 'false');
+  button.onclick = () => {
+    for (const clue of clueButtons) clue.setAttribute('aria-pressed', String(clue === button));
+    byId('note').textContent = text;
+  };
+  byId('clues').append(button);
+  return button;
+});
+byId('unlock').onsubmit = (event) => {
+  event.preventDefault();
+  if (byId('code').value !== '47') {
+    byId('status').textContent = 'Замок не поддаётся. Сверь номер с адресом на конверте.';
+    byId('code').select();
+    return;
+  }
+  try { localStorage.setItem('pochta_done', '1'); } catch (error) {}
+  byId('lock').hidden = true;
+  byId('ending').hidden = false;
+  byId('letter-title').focus();
+};
+</script>
+</body>
+</html>
